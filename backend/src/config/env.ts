@@ -1,0 +1,35 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  HOST: z.string().min(1).default('0.0.0.0'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
+  CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  OTP_PEPPER: z.string().min(16, 'OTP_PEPPER must be at least 16 characters'),
+  AUTH_TOKEN_PEPPER: z
+    .string()
+    .min(16, 'AUTH_TOKEN_PEPPER must be at least 16 characters'),
+  SMS_PROVIDER: z.enum(['mock']).default('mock'),
+});
+
+export type AppEnv = z.infer<typeof envSchema>;
+
+/**
+ * Parse and validate runtime environment variables from process.env.
+ * Throws without logging secret values if required variables are missing.
+ */
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join('.') || 'env'}: ${i.message}`)
+      .join('; ');
+    throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  return parsed.data;
+}

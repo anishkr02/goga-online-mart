@@ -1,11 +1,13 @@
 # dependencies
 /node_modules
+backend/node_modules
 /.pnp
 .pnp.js
 .yarn/install-state.gz
 
 # testing
 /coverage
+backend/coverage
 
 # next.js build artifacts
 /.next/
@@ -13,11 +15,17 @@
 
 # production build
 /build
+/dist
+backend/dist
 
 # operating system files
 .DS_Store
 Thumbs.db
 *.pem
+*.db
+*.patch
+*.zip
+*service*account*.json
 
 # debug logs
 npm-debug.log*
@@ -25,7 +33,12 @@ yarn-debug.log*
 yarn-error.log*
 
 # local environment files
-.env*.local
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
 # vercel
 .vercel
