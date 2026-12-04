@@ -67,7 +67,7 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
     const driver = await createUserSession(db, { phone: '+919111111113', makeDriver: true });
     const admin = await createUserSession(db, { phone: '+919111111114', isAdmin: true });
 
-    const app = await buildApp({
+    const app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: 'http://localhost:3000',
       otpPepper: 'test-otp-pepper-0123456789abcdef',
@@ -82,7 +82,7 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
         instance.get('/r/driver', { preHandler: [guard('driver')] }, async () => ({ ok: 'driver' }));
         instance.get('/r/admin', { preHandler: [guard('admin')] }, async () => ({ ok: 'admin' }));
       },
-    });
+    }));
 
     // Customer allowed on /r/customer, forbidden on /r/seller, /r/driver, /r/admin
     expect((await app.inject({ method: 'GET', url: '/r/customer', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(200);
@@ -115,14 +115,14 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
     const userB = await createUserSession(db, { phone: '+919222222222' });
 
     let nowMs = 1_700_000_000_000;
-    const app = await buildApp({
+    const app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: 'http://localhost:3000',
       otpPepper: 'test-otp-pepper-0123456789abcdef',
       authTokenPepper: AUTH_PEPPER,
       logLevel: 'silent',
       nowFn: () => nowMs,
-    });
+    }));
 
     // User A makes 3 requests across DIFFERENT IPs -> shares the same token-hash bucket
     for (const ip of ['10.0.0.1', '10.0.0.2', '10.0.0.3']) {

@@ -16,13 +16,13 @@ describe('Health, generic error bodies, and CORS headers on errors (real Postgre
   });
 
   it('returns /health status without secrets or PII', async () => {
-    const app = await buildApp({
+    const app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: ORIGIN,
       otpPepper: 'test-otp-pepper-0123456789abcdef',
       authTokenPepper: 'test-auth-pepper-0123456789abcdef',
       logLevel: 'silent',
-    });
+    }));
 
     const res = await app.inject({
       method: 'GET',
@@ -37,7 +37,7 @@ describe('Health, generic error bodies, and CORS headers on errors (real Postgre
   });
 
   it('returns generic 401 and 500 bodies WITH CORS headers', async () => {
-    const app = await buildApp({
+    const app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: ORIGIN,
       otpPepper: 'test-otp-pepper-0123456789abcdef',
@@ -48,7 +48,7 @@ describe('Health, generic error bodies, and CORS headers on errors (real Postgre
           throw new Error('sensitive postgres password or internal stack info');
         });
       },
-    });
+    }));
 
     // 401 on missing/invalid auth still has CORS headers and generic message
     const unauthRes = await app.inject({

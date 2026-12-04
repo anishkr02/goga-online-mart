@@ -22,7 +22,7 @@ describe('Phone OTP auth flow (real Postgres)', () => {
     db = await createScratchDatabase(true);
     sms = new CapturingSmsSender();
     nowMs = 1_700_000_000_000;
-    app = await buildApp({
+    app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: 'http://localhost:3000',
       otpPepper: 'test-otp-pepper-0123456789abcdef',
@@ -30,11 +30,10 @@ describe('Phone OTP auth flow (real Postgres)', () => {
       logLevel: 'silent',
       smsSender: sms,
       nowFn: () => nowMs,
-    });
+    }));
   });
 
   afterEach(async () => {
-    await app.close();
     await db.cleanup();
   });
 
