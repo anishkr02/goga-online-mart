@@ -17,6 +17,13 @@ export class UnauthorizedError extends HttpError {
   }
 }
 
+export class UsePasswordLoginError extends HttpError {
+  constructor() {
+    super(401, 'Use password login on this device');
+    this.name = 'UsePasswordLoginError';
+  }
+}
+
 export class ForbiddenError extends HttpError {
   constructor(internalReason?: string) {
     super(403, 'Forbidden', undefined, internalReason);

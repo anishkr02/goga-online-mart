@@ -1,25 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { HttpError } from '../errors.js';
 import { createRequireAuth } from '../middleware/auth.js';
 import type { OtpService } from '../services/otp.js';
-import { normalizePhone } from '../services/phone.js';
-
-const normalizedPhoneSchema = z.string().transform((val, ctx) => {
-  try {
-    return normalizePhone(val);
-  } catch (err) {
-    if (!(err instanceof HttpError)) {
-      throw err;
-    }
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: err.publicMessage,
-    });
-    return z.NEVER;
-  }
-});
+import { normalizedPhoneSchema } from './validation.js';
 
 const requestOtpBodySchema = z.object({
   phone: normalizedPhoneSchema,

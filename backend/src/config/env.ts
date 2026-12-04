@@ -28,6 +28,7 @@ const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  APP_BASE_URL: z.string().default(''),
   TRUST_PROXY: booleanFromEnv,
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   OTP_PEPPER: z.string().min(16, 'OTP_PEPPER must be at least 16 characters'),

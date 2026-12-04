@@ -178,6 +178,7 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
       OTP_PEPPER: 'test-otp-pepper-0123456789abcdef',
       AUTH_TOKEN_PEPPER: AUTH_PEPPER,
     };
+    expect(loadEnv(baseEnv).APP_BASE_URL).toBe('');
     expect(loadEnv(baseEnv).TRUST_PROXY).toBe(false);
     expect(loadEnv({ ...baseEnv, TRUST_PROXY: '' }).TRUST_PROXY).toBe(false);
     expect(loadEnv({ ...baseEnv, TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false);
