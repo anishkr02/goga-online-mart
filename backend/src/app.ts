@@ -15,6 +15,7 @@ export interface BuildAppOptions {
   corsOrigin: string;
   otpPepper: string;
   authTokenPepper: string;
+  trustProxy?: boolean;
   logLevel?: string;
   smsSender?: SmsSender;
   nowFn?: () => number;
@@ -36,6 +37,7 @@ export interface BuildAppOptions {
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const nowFn = options.nowFn ?? (() => Date.now());
   const app = Fastify({
+    trustProxy: options.trustProxy ?? false,
     logger: {
       level: options.logLevel ?? 'info',
       redact: {

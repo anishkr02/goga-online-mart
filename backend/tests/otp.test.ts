@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { HttpError } from '../src/errors.js';
+import { normalizePhone } from '../src/services/phone.js';
 import type { SmsSender } from '../src/services/sms.js';
 import { createScratchDatabase, type ScratchDatabase } from './helpers/db.js';
 
@@ -198,5 +200,113 @@ describe('Phone OTP auth flow (real Postgres)', () => {
     });
     expect(sixthRes.statusCode).toBe(401);
     expect(sixthRes.json()).toEqual({ error: 'Unauthorized' });
+  });
+
+  it('normalizes phone formats to +91XXXXXXXXXX, shares one hourly limit and user row, and rejects invalid numbers', async () => {
+    expect(normalizePhone('9876543210')).toBe('+919876543210');
+    expect(normalizePhone(' 91 (9876)-543 210 ')).toBe('+919876543210');
+    expect(normalizePhone('+91 9876-543210')).toBe('+919876543210');
+    expect(() => normalizePhone('1234567890')).toThrow(HttpError);
+    expect(() => normalizePhone('+14155552671')).toThrow(HttpError);
+    expect(() => normalizePhone('09876543210')).toThrow(HttpError);
+
+    // Request 1 with 10-digit format; verify with 91-prefixed format (proves hash & DB use canonical +91...)
+    const req1 = await app.inject({
+      method: 'POST',
+      url: '/auth/otp/request',
+      payload: { phone: '98765 43214', purpose: 'signup' },
+    });
+    expect(req1.statusCode).toBe(200);
+    const code1 = sms.sent[0]!.code;
+
+    const verify1 = await app.inject({
+      method: 'POST',
+      url: '/auth/otp/verify',
+      payload: {
+        phone: '(91) 9876-543214',
+        purpose: 'signup',
+        code: code1,
+        deviceId: 'dev-norm-1',
+      },
+    });
+    expect(verify1.statusCode).toBe(200);
+    const body1 = verify1.json<{ user: { id: string; phone: string } }>();
+    expect(body1.user.phone).toBe('+919876543214');
+
+    // Request 2 with 91XXXXXXXXXX
+    nowMs += 31_000;
+    const req2 = await app.inject({
+      method: 'POST',
+      url: '/auth/otp/request',
+      payload: { phone: '919876543214', purpose: 'signup' },
+    });
+    expect(req2.statusCode).toBe(200);
+
+    // Request 3 with +91XXXXXXXXXX, verify with 10-digit format -> same user row!
+    nowMs += 31_000;
+    const req3 = await app.inject({
+      method: 'POST',
+      url: '/auth/otp/request',
+      payload: { phone: '+91-98765-43214', purpose: 'signup' },
+    });
+    expect(req3.statusCode).toBe(200);
+    const code3 = sms.sent[2]!.code;
+
+    const verify3 = await app.inject({
+      method: 'POST',
+      url: '/auth/otp/verify',
+      payload: {
+        phone: '9876543214',
+        purpose: 'signup',
+        code: code3,
+        deviceId: 'dev-norm-2',
+      },
+    });
+    expect(verify3.statusCode).toBe(200);
+    const body3 = verify3.json<{ user: { id: string; phone: string } }>();
+    expect(body3.user.id).toBe(body1.user.id);
+    expect(sms.sent.map(({ phone }) => phone)).toEqual([
+      '+919876543214',
+      '+919876543214',
+      '+919876543214',
+    ]);
+
+    const challengeCount = await db.pool.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS "cnt" FROM "otp_challenges" WHERE "phone" = $1',
+      ['+919876543214'],
+    );
+    expect(challengeCount.rows[0]!.cnt).toBe(3);
+
+    const userCount = await db.pool.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS "cnt" FROM "users" WHERE "phone" = $1',
+      ['+919876543214'],
+    );
+    expect(userCount.rows[0]!.cnt).toBe(1);
+
+    // Request 4 in any format hits the shared 3/hour limit
+    nowMs += 31_000;
+    const req4 = await app.inject({
+      method: 'POST',
+      url: '/auth/otp/request',
+      payload: { phone: '+919876543214', purpose: 'signup' },
+    });
+    expect(req4.statusCode).toBe(429);
+
+    // Invalid phone numbers are rejected with 400 validation error before OtpService
+    for (const badPhone of ['1234567890', '09876543214', '+14155552671', '98765', 'not-a-phone']) {
+      const badReq = await app.inject({
+        method: 'POST',
+        url: '/auth/otp/request',
+        payload: { phone: badPhone, purpose: 'signup' },
+      });
+      expect(badReq.statusCode).toBe(400);
+
+      const badVerify = await app.inject({
+        method: 'POST',
+        url: '/auth/otp/verify',
+        payload: { phone: badPhone, purpose: 'signup', code: '123456', deviceId: 'dev-bad' },
+      });
+      expect(badVerify.statusCode).toBe(400);
+    }
   });
 });

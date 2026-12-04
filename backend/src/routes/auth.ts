@@ -1,22 +1,33 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
+import { HttpError } from '../errors.js';
 import { createRequireAuth } from '../middleware/auth.js';
 import type { OtpService } from '../services/otp.js';
+import { normalizePhone } from '../services/phone.js';
+
+const normalizedPhoneSchema = z.string().transform((val, ctx) => {
+  try {
+    return normalizePhone(val);
+  } catch (err) {
+    if (!(err instanceof HttpError)) {
+      throw err;
+    }
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: err.publicMessage,
+    });
+    return z.NEVER;
+  }
+});
 
 const requestOtpBodySchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, 'Invalid phone number format'),
+  phone: normalizedPhoneSchema,
   purpose: z.enum(['signup', 'new_device', 'driver_register']).default('signup'),
 });
 
 const verifyOtpBodySchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, 'Invalid phone number format'),
+  phone: normalizedPhoneSchema,
   purpose: z.enum(['signup', 'new_device', 'driver_register']).default('signup'),
   code: z
     .string()

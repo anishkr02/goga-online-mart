@@ -27,6 +27,7 @@ npm run dev
 | `NODE_ENV` | No | Runtime mode (`development`, `test`, `production`) | `development` |
 | `LOG_LEVEL` | No | Fastify/Pino log level | `info` |
 | `CORS_ORIGIN` | Yes in prod | Allowed browser origin(s), comma-separated | `http://localhost:3000` |
+| `TRUST_PROXY` | No | Trust `X-Forwarded-For` proxy headers (`true`/`false`, default `false`) | `true` behind reverse proxy, `false` locally |
 | `DATABASE_URL` | Yes | PostgreSQL connection string for migrations & runtime | `postgres://user:pass@localhost:5432/nijomart` |
 | `TEST_DATABASE_URL` | For tests | Dedicated scratch PostgreSQL connection string for Vitest | `postgres://user:pass@localhost:5432/nijomart_test` |
 | `OTP_PEPPER` | Yes | Server secret pepper for HMAC-SHA256 hashing of OTP codes (min 32 chars) | Generate random 32+ byte hex |
