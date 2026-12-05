@@ -193,5 +193,14 @@ describe('pure pricing functions', () => {
         gst: 522,
       }),
     ).toThrow(/discount/);
+    expect(() =>
+      orderTotals({
+        itemsTotal: 30000,
+        platformFee: 900,
+        deliveryFee: 1000,
+        extraPickupFee: 1001,
+        gst: 360,
+      }),
+    ).toThrow(/extra pickup fee/);
   });
 });
