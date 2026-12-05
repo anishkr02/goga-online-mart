@@ -163,6 +163,9 @@ export function orderTotals({
   if (deliveryDiscount > deliveryFee) {
     throw new RangeError('delivery discount exceeds delivery fee');
   }
+  if (extraPickupFee > deliveryFee) {
+    throw new RangeError('extra pickup fee exceeds delivery fee');
+  }
   const total = safeNumber(
     BigInt(itemsTotal) +
       BigInt(platformFee) +

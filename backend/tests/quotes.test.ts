@@ -385,14 +385,39 @@ describe('delivery quote endpoint (real Postgres)', () => {
       payload: quotePayload(products),
     });
     expect(second.statusCode).toBe(200);
-    expect(second.json()).toMatchObject({
+    const secondQuote = second.json<{
+      quoteId: string;
+      distanceM: number;
+      deliveryFeePaise: number;
+      extraPickupFeePaise: number;
+      gstPaise: number;
+      totalPayablePaise: number;
+      ruleVersion: number;
+    }>();
+    expect(secondQuote).toMatchObject({
       distanceM: 1000,
-      deliveryFeePaise: 2000,
+      deliveryFeePaise: 3000,
       extraPickupFeePaise: 1000,
-      totalPayablePaise: 33422,
+      gstPaise: 702,
+      totalPayablePaise: 34602,
       ruleVersion: 2,
     });
     // The test-only rule is 500 paise per additional shop: 500 * (3 - 1) = 1,000.
+    // Hand total: 30,000 + 900 + (2,000 base + 1,000 extra) + 702 GST = 34,602.
+    const savedSecondQuote = await db.pool.query<{
+      delivery_fee_paise: string;
+      extra_pickup_fee_paise: string;
+      gst_paise: string;
+    }>(
+      `SELECT "delivery_fee_paise"::text, "extra_pickup_fee_paise"::text, "gst_paise"::text
+       FROM "delivery_quotes" WHERE "id" = $1`,
+      [secondQuote.quoteId],
+    );
+    expect(savedSecondQuote.rows[0]).toEqual({
+      delivery_fee_paise: '3000',
+      extra_pickup_fee_paise: '1000',
+      gst_paise: '702',
+    });
   });
 
   it('enforces product availability, hot-food restrictions, delivery zones, and distance limits', async () => {

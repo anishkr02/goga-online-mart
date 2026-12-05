@@ -211,16 +211,23 @@ export class QuoteService {
     }
     const itemsTotal = dbInteger(itemsTotalPaise.toString(), 'items total');
     const platformFee = platformFeePaise(snapshot.pricingRules.rules, itemsTotal);
-    const deliveryFee = deliveryFeePaise(
+    const baseDeliveryFee = deliveryFeePaise(
       snapshot.pricingRules.rules,
       input.mode,
       farthest.distance.meters,
       townPricing,
     );
-    const extraPickupFee =
-      snapshot.pricingRules.rules.extra_pickup_fee_paise * (shops.length - 1);
+    const extraPickupFeeBigInt =
+      BigInt(snapshot.pricingRules.rules.extra_pickup_fee_paise) *
+      BigInt(shops.length - 1);
+    const deliveryFeeBigInt = BigInt(baseDeliveryFee) + extraPickupFeeBigInt;
+    const extraPickupFee = Number(extraPickupFeeBigInt);
+    const deliveryFee = Number(deliveryFeeBigInt);
     if (!Number.isSafeInteger(extraPickupFee)) {
       throw new RangeError('Extra pickup fee exceeds the safe integer range');
+    }
+    if (!Number.isSafeInteger(deliveryFee)) {
+      throw new RangeError('Delivery fee exceeds the safe integer range');
     }
     const gst = gstPaise(snapshot.pricingRules.rules, platformFee, deliveryFee);
     const totals = orderTotals({
