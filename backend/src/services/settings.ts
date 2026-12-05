@@ -1,46 +1,12 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
-
-const deliveryRuleBandSchema = z.object({
-  in_base_paise: z.number().int().nonnegative(),
-  in_base_m: z.number().int().positive(),
-  in_step_m: z.number().int().positive(),
-  in_step_paise: z.number().int().nonnegative(),
-  out_base_paise: z.number().int().nonnegative(),
-  out_base_m: z.number().int().positive(),
-  out_step_m: z.number().int().positive(),
-  out_step_paise: z.number().int().nonnegative(),
-});
-
-const pricingRulesJsonSchema = z.object({
-  window: deliveryRuleBandSchema,
-  on_demand: deliveryRuleBandSchema,
-  platform_fee: z.object({
-    min_paise: z.number().int().nonnegative(),
-    percent_bp: z.number().int().nonnegative(),
-    cap_paise: z.number().int().nonnegative(),
-  }),
-  gst_bp: z.number().int().nonnegative(),
-  driver_share_bp: z.number().int().min(0).max(10_000),
-  extra_pickup_fee_paise: z.number().int().nonnegative(),
-  reward: z.object({
-    orders_needed: z.number().int().positive(),
-    min_basket_paise: z.number().int().nonnegative(),
-    max_per_30_days: z.number().int().nonnegative(),
-    expiry_days: z.number().int().positive(),
-    value_cap_paise: z.object({
-      window: z.number().int().nonnegative(),
-      on_demand: z.number().int().nonnegative(),
-    }),
-  }),
-});
-
-export type PricingRulesConfig = z.infer<typeof pricingRulesJsonSchema>;
+import { parsePricingRules, type PricingRules } from '../pricing/rules.js';
+export type { PricingRules as PricingRulesConfig } from '../pricing/rules.js';
 
 export interface ActivePricingRules {
   version: number;
   effectiveFrom: Date;
-  rules: PricingRulesConfig;
+  rules: PricingRules;
 }
 
 export interface SettingsSnapshot {
@@ -120,7 +86,10 @@ export class SettingsService {
   }
 
   async getPositiveIntSetting(key: string): Promise<number> {
-    return this.getSetting(key, z.number().int().positive());
+    return this.getSetting(
+      key,
+      z.number().int().positive().refine((value) => Number.isSafeInteger(value)),
+    );
   }
 
   async getOptionalPositiveIntSetting(key: string, fallback: number): Promise<number> {
@@ -128,7 +97,12 @@ export class SettingsService {
     if (!snap.settings.has(key)) {
       return fallback;
     }
-    return z.number().int().positive().parse(snap.settings.get(key));
+    return z
+      .number()
+      .int()
+      .positive()
+      .refine((value) => Number.isSafeInteger(value))
+      .parse(snap.settings.get(key));
   }
 
   async getOtpPolicy(): Promise<OtpPolicySettings> {
@@ -191,7 +165,7 @@ export class SettingsService {
       throw new Error('No active row found in pricing_rules');
     }
 
-    const parsedRules = pricingRulesJsonSchema.parse(ruleRow.rules);
+    const parsedRules = parsePricingRules(ruleRow.rules);
     const settingsMap = new Map<string, unknown>();
     for (const row of settingsRes.rows) {
       settingsMap.set(row.key, row.value);
