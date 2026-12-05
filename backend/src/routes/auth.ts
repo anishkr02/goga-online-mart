@@ -3,20 +3,15 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { createRequireAuth } from '../middleware/auth.js';
 import type { OtpService } from '../services/otp.js';
+import { normalizedPhoneSchema } from './validation.js';
 
 const requestOtpBodySchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, 'Invalid phone number format'),
+  phone: normalizedPhoneSchema,
   purpose: z.enum(['signup', 'new_device', 'driver_register']).default('signup'),
 });
 
 const verifyOtpBodySchema = z.object({
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, 'Invalid phone number format'),
+  phone: normalizedPhoneSchema,
   purpose: z.enum(['signup', 'new_device', 'driver_register']).default('signup'),
   code: z
     .string()

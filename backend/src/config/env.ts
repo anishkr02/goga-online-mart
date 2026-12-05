@@ -1,6 +1,25 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+const booleanFromEnv = z.preprocess((val) => {
+  if (val === undefined || val === '') {
+    return undefined;
+  }
+  if (typeof val === 'boolean') {
+    return val;
+  }
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') {
+      return true;
+    }
+    if (normalized === 'false' || normalized === '0') {
+      return false;
+    }
+  }
+  return val;
+}, z.boolean().default(false));
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   HOST: z.string().min(1).default('0.0.0.0'),
@@ -9,6 +28,8 @@ const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  APP_BASE_URL: z.string().default(''),
+  TRUST_PROXY: booleanFromEnv,
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   OTP_PEPPER: z.string().min(16, 'OTP_PEPPER must be at least 16 characters'),
   AUTH_TOKEN_PEPPER: z

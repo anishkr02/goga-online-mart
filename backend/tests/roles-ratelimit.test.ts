@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
 import { createRequireRole } from '../src/middleware/auth.js';
 import { generateOpaqueToken, hmacSha256Hex } from '../src/services/crypto.js';
 import { createScratchDatabase, type ScratchDatabase } from './helpers/db.js';
@@ -67,7 +68,7 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
     const driver = await createUserSession(db, { phone: '+919111111113', makeDriver: true });
     const admin = await createUserSession(db, { phone: '+919111111114', isAdmin: true });
 
-    const app = await buildApp({
+    const app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: 'http://localhost:3000',
       otpPepper: 'test-otp-pepper-0123456789abcdef',
@@ -82,7 +83,7 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
         instance.get('/r/driver', { preHandler: [guard('driver')] }, async () => ({ ok: 'driver' }));
         instance.get('/r/admin', { preHandler: [guard('admin')] }, async () => ({ ok: 'admin' }));
       },
-    });
+    }));
 
     // Customer allowed on /r/customer, forbidden on /r/seller, /r/driver, /r/admin
     expect((await app.inject({ method: 'GET', url: '/r/customer', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(200);
@@ -115,14 +116,14 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
     const userB = await createUserSession(db, { phone: '+919222222222' });
 
     let nowMs = 1_700_000_000_000;
-    const app = await buildApp({
+    const app = db.registerApp(await buildApp({
       pool: db.pool,
       corsOrigin: 'http://localhost:3000',
       otpPepper: 'test-otp-pepper-0123456789abcdef',
       authTokenPepper: AUTH_PEPPER,
       logLevel: 'silent',
       nowFn: () => nowMs,
-    });
+    }));
 
     // User A makes 3 requests across DIFFERENT IPs -> shares the same token-hash bucket
     for (const ip of ['10.0.0.1', '10.0.0.2', '10.0.0.3']) {
@@ -169,5 +170,55 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
     expect(userARecovered.statusCode).toBe(200);
 
     await app.close();
+  });
+
+  it('respects TRUST_PROXY for unauthenticated X-Forwarded-For rate-limit buckets', async () => {
+    const baseEnv = {
+      DATABASE_URL: 'postgres://u:p@localhost:5432/nijomart_test',
+      OTP_PEPPER: 'test-otp-pepper-0123456789abcdef',
+      AUTH_TOKEN_PEPPER: AUTH_PEPPER,
+    };
+    expect(loadEnv(baseEnv).APP_BASE_URL).toBe('');
+    expect(loadEnv(baseEnv).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...baseEnv, TRUST_PROXY: '' }).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...baseEnv, TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...baseEnv, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
+
+    await db.pool.query(
+      `INSERT INTO "settings" ("key", "value", "description")
+       VALUES ('rate_limit.unauth_max_requests', '2'::jsonb, 'test unauth limit')
+       ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"`,
+    );
+
+    // 1. TRUST_PROXY = true -> two different X-Forwarded-For IPs get separate buckets
+    const appTrusted = db.registerApp(await buildApp({
+      pool: db.pool,
+      corsOrigin: 'http://localhost:3000',
+      otpPepper: 'test-otp-pepper-0123456789abcdef',
+      authTokenPepper: AUTH_PEPPER,
+      trustProxy: true,
+      logLevel: 'silent',
+    }));
+
+    expect((await appTrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.10' } })).statusCode).toBe(401);
+    expect((await appTrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.10' } })).statusCode).toBe(401);
+    expect((await appTrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.10' } })).statusCode).toBe(429);
+
+    // Different X-Forwarded-For IP still has its own fresh bucket (gets 401, not 429)
+    expect((await appTrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.11' } })).statusCode).toBe(401);
+
+    // 2. TRUST_PROXY = false -> ignores X-Forwarded-For and shares one socket IP bucket
+    const appUntrusted = db.registerApp(await buildApp({
+      pool: db.pool,
+      corsOrigin: 'http://localhost:3000',
+      otpPepper: 'test-otp-pepper-0123456789abcdef',
+      authTokenPepper: AUTH_PEPPER,
+      trustProxy: false,
+      logLevel: 'silent',
+    }));
+
+    expect((await appUntrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.10' } })).statusCode).toBe(401);
+    expect((await appUntrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.11' } })).statusCode).toBe(401);
+    expect((await appUntrusted.inject({ method: 'GET', url: '/auth/me', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.12' } })).statusCode).toBe(429);
   });
 });

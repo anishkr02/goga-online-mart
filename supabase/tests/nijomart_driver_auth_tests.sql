@@ -1,4 +1,4 @@
--- Run on a scratch DB AFTER migrations 1 and 2. Raises an exception on failure.
+-- Run on a scratch DB AFTER migrations 1, 2, and 3. Raises an exception on failure.
 DO $$
 DECLARE u uuid; failed boolean; bcrypt text := '$2b$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234';
         r record;
@@ -55,7 +55,10 @@ BEGIN
   IF NOT failed THEN RAISE EXCEPTION 'already-expired token accepted'; END IF;
 
   -- settings exist
-  IF (SELECT count(*) FROM settings WHERE key LIKE 'auth.%') <> 7 THEN RAISE EXCEPTION 'auth settings missing'; END IF;
+  IF (SELECT count(*) FROM settings WHERE key LIKE 'auth.%') <> 8 THEN RAISE EXCEPTION 'auth settings missing'; END IF;
+  IF (SELECT value FROM settings WHERE key = 'auth.reset_emails_per_hour') <> '3'::jsonb THEN
+    RAISE EXCEPTION 'reset email cap setting missing or invalid';
+  END IF;
 END $$;
 
 -- every public table still has RLS on (includes email_tokens)

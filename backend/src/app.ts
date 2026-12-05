@@ -2,10 +2,14 @@ import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { ZodError } from 'zod';
-import { HttpError } from './errors.js';
+import { HttpError, UsePasswordLoginError } from './errors.js';
+import { createRequireApprovedDriver } from './middleware/auth.js';
 import { RateLimiter } from './middleware/rate-limit.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { DriverAuthService } from './services/driver-auth.js';
+import { ConsoleMockEmailSender, type EmailSender } from './services/email.js';
 import { OtpService } from './services/otp.js';
 import { SettingsService } from './services/settings.js';
 import { ConsoleMockSmsSender, type SmsSender } from './services/sms.js';
@@ -15,8 +19,11 @@ export interface BuildAppOptions {
   corsOrigin: string;
   otpPepper: string;
   authTokenPepper: string;
+  trustProxy?: boolean;
+  appBaseUrl?: string;
   logLevel?: string;
   smsSender?: SmsSender;
+  emailSender?: EmailSender;
   nowFn?: () => number;
   registerExtraRoutes?: (
     app: FastifyInstance,
@@ -25,6 +32,7 @@ export interface BuildAppOptions {
       settings: SettingsService;
       authTokenPepper: string;
       nowFn: () => number;
+      createRequireApprovedDriver: () => ReturnType<typeof createRequireApprovedDriver>;
     },
   ) => void;
 }
@@ -36,12 +44,17 @@ export interface BuildAppOptions {
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const nowFn = options.nowFn ?? (() => Date.now());
   const app = Fastify({
+    trustProxy: options.trustProxy ?? false,
     logger: {
       level: options.logLevel ?? 'info',
       redact: {
         paths: [
           'req.headers.authorization',
           'req.headers.cookie',
+          'req.body.email',
+          'req.body.newPassword',
+          'req.body.phone',
+          'req.body.token',
           'req.body.code',
           'req.body.password',
           'req.body.pin',
@@ -61,6 +74,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           message: issue.message,
         })),
       });
+    }
+
+    if (err instanceof UsePasswordLoginError) {
+      return reply.code(401).send({ error: err.publicMessage });
     }
 
     if (err instanceof HttpError) {
@@ -93,6 +110,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // 3. Services & per-user rate limiter.
   const settings = new SettingsService(options.pool, nowFn);
   const smsSender = options.smsSender ?? new ConsoleMockSmsSender(true);
+  const emailSender = options.emailSender ?? new ConsoleMockEmailSender();
+  const driverAuthService = new DriverAuthService(
+    options.pool,
+    settings,
+    emailSender,
+    options.authTokenPepper,
+    options.appBaseUrl ?? '',
+    nowFn,
+  );
   const otpService = new OtpService(
     options.pool,
     settings,
@@ -123,6 +149,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     authTokenPepper: options.authTokenPepper,
     nowFn,
   });
+  registerDriverRoutes(app, {
+    pool: options.pool,
+    authTokenPepper: options.authTokenPepper,
+    service: driverAuthService,
+    nowFn,
+  });
 
   if (options.registerExtraRoutes) {
     options.registerExtraRoutes(app, {
@@ -130,6 +162,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       settings,
       authTokenPepper: options.authTokenPepper,
       nowFn,
+      createRequireApprovedDriver: () =>
+        createRequireApprovedDriver(options.pool, options.authTokenPepper, nowFn),
     });
   }
 

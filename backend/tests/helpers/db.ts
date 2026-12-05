@@ -22,8 +22,15 @@ export const DRIVER_AUTH_TESTS_SQL_PATH = path.join(
   'nijomart_driver_auth_tests.sql',
 );
 
+export interface ClosableApp {
+  close(): Promise<unknown>;
+}
+
 export interface ScratchDatabase {
   pool: Pool;
+  databaseUrl: string;
+  registerApp: <T extends ClosableApp>(app: T) => T;
+  registerPool: (extraPool: Pool) => Pool;
   cleanup: () => Promise<void>;
 }
 
@@ -50,6 +57,12 @@ export function assertSafeTestDatabaseUrl(rawUrl: string | undefined): {
   return { url: parsed, dbName };
 }
 
+async function endPoolSafely(pool: Pool): Promise<void> {
+  if (!pool.ended) {
+    await pool.end();
+  }
+}
+
 /**
  * Provision an isolated fresh PostgreSQL database for a test suite.
  * Uses CREATE DATABASE / DROP DATABASE when permitted; falls back to resetting
@@ -71,7 +84,7 @@ export async function createScratchDatabase(migrate = true): Promise<ScratchData
       await adminPool.query(`CREATE DATABASE "${scratchDbName}"`);
       createdDedicatedDb = true;
     } catch {
-      await adminPool.end();
+      await endPoolSafely(adminPool);
       adminPool = createPool(baseUrl.toString());
       try {
         await adminPool.query(`CREATE DATABASE "${scratchDbName}"`);
@@ -81,41 +94,73 @@ export async function createScratchDatabase(migrate = true): Promise<ScratchData
       }
     }
 
+    const apps: ClosableApp[] = [];
+    const extraPools: Pool[] = [];
+
+    const registerApp = <T extends ClosableApp>(app: T): T => {
+      apps.push(app);
+      return app;
+    };
+
+    const registerPool = (extraPool: Pool): Pool => {
+      extraPools.push(extraPool);
+      return extraPool;
+    };
+
+    const closeClientsFirst = async (primaryPool: Pool): Promise<void> => {
+      for (const app of [...apps].reverse()) {
+        await app.close();
+      }
+      for (const extraPool of [...extraPools].reverse()) {
+        await endPoolSafely(extraPool);
+      }
+      await endPoolSafely(primaryPool);
+    };
+
     if (createdDedicatedDb) {
       const scratchUrl = new URL(baseUrl.toString());
       scratchUrl.pathname = `/${scratchDbName}`;
-      const pool = createPool(scratchUrl.toString());
+      const databaseUrl = scratchUrl.toString();
+      const pool = createPool(databaseUrl);
       if (migrate) {
         await runMigrations(pool, MIGRATIONS_DIR);
       }
       return {
         pool,
+        databaseUrl,
+        registerApp,
+        registerPool,
         cleanup: async () => {
-          await pool.end();
+          // Close Fastify apps and all pools using the scratch DB BEFORE terminating/dropping it.
+          await closeClientsFirst(pool);
           await adminPool.query(
             `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
             [scratchDbName],
           );
           await adminPool.query(`DROP DATABASE IF EXISTS "${scratchDbName}"`);
-          await adminPool.end();
+          await endPoolSafely(adminPool);
         },
       };
     }
 
-    const pool = createPool(baseUrl.toString());
-    await adminPool.end();
+    const databaseUrl = baseUrl.toString();
+    const pool = createPool(databaseUrl);
+    await endPoolSafely(adminPool);
     await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     if (migrate) {
       await runMigrations(pool, MIGRATIONS_DIR);
     }
     return {
       pool,
+      databaseUrl,
+      registerApp,
+      registerPool,
       cleanup: async () => {
-        await pool.end();
+        await closeClientsFirst(pool);
       },
     };
   } catch (err) {
-    await adminPool.end().catch(() => undefined);
+    await endPoolSafely(adminPool).catch(() => undefined);
     throw err;
   }
 }

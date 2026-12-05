@@ -162,3 +162,32 @@ export function createRequireRole(
     }
   };
 }
+
+export function createRequireApprovedDriver(
+  pool: Pool,
+  authTokenPepper: string,
+  nowFn: () => number = () => Date.now(),
+) {
+  const requireDriver = createRequireRole(
+    pool,
+    authTokenPepper,
+    ['driver'],
+    nowFn,
+  );
+
+  return async function requireApprovedDriver(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<void> {
+    await requireDriver(request, reply);
+    const auth = request.auth!;
+    const result = await pool.query(
+      `SELECT 1 FROM "driver_profiles"
+       WHERE "user_id" = $1 AND "status" = 'approved'`,
+      [auth.userId],
+    );
+    if (!result.rowCount) {
+      throw new ForbiddenError('Approved driver status required');
+    }
+  };
+}
