@@ -96,6 +96,25 @@ npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) to view the application.
 
+## Backend pricing and delivery quotes
+
+The backend pricing engine reads the active `pricing_rules.rules` document and
+rejects unknown or missing rule keys. Money is calculated in integer paise;
+distances are whole metres. The delivery quote endpoint uses the customer's
+pin to select an active delivery zone and uses `quote.valid_minutes` for expiry.
+If road-distance maps are unavailable, straight-line distance is multiplied by
+the `batch.straight_line_factor` setting and rounded up to a whole metre.
+
+Zone polygons use GeoJSON `Polygon` coordinates in `[longitude, latitude]`
+order. In-town pricing applies only when both the customer's pin and the
+farthest shop's location are inside the active town-core polygon. A multi-shop
+cart is priced by its farthest shop; the configured extra-pickup amount is
+reported separately and, per the current total formula, is not added to the
+payable total. Hot food is on-demand only and limited to one shop per order.
+
+Commission is computed and rounded down per item line before order-level
+summing; confirm this rounding rule with CA.
+
 ---
 
 ## 🧑‍💻 Previewing Different Roles

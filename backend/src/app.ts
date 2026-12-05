@@ -8,6 +8,8 @@ import { RateLimiter } from './middleware/rate-limit.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerQuoteRoutes } from './routes/quotes.js';
+import type { DistanceProvider } from './pricing/distance.js';
 import { DriverAuthService } from './services/driver-auth.js';
 import { ConsoleMockEmailSender, type EmailSender } from './services/email.js';
 import { OtpService } from './services/otp.js';
@@ -24,6 +26,7 @@ export interface BuildAppOptions {
   logLevel?: string;
   smsSender?: SmsSender;
   emailSender?: EmailSender;
+  distanceProvider?: DistanceProvider;
   nowFn?: () => number;
   registerExtraRoutes?: (
     app: FastifyInstance,
@@ -153,6 +156,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     pool: options.pool,
     authTokenPepper: options.authTokenPepper,
     service: driverAuthService,
+    nowFn,
+  });
+  registerQuoteRoutes(app, {
+    pool: options.pool,
+    settings,
+    authTokenPepper: options.authTokenPepper,
+    distanceProvider: options.distanceProvider,
     nowFn,
   });
 
