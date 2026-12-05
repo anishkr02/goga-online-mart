@@ -2,8 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashCredential, hashEmailToken } from '../src/services/credentials.js';
+import { DriverAuthService } from '../src/services/driver-auth.js';
 import type { EmailPurpose, EmailSender } from '../src/services/email.js';
 import { generateOpaqueToken, hmacSha256Hex } from '../src/services/crypto.js';
+import { SettingsService } from '../src/services/settings.js';
 import type { SmsSender } from '../src/services/sms.js';
 import { createScratchDatabase, type ScratchDatabase } from './helpers/db.js';
 
@@ -79,6 +81,7 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     phone: string;
     email?: string;
     password?: string;
+    emailVerified?: boolean;
     isActive?: boolean;
     deleted?: boolean;
     driverStatus?: 'pending' | 'approved' | 'suspended' | 'removed';
@@ -87,8 +90,8 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     const userRes = await db.pool.query<{ id: string }>(
       `INSERT INTO "users"
          ("phone", "email", "full_name", "phone_verified_at", "password_hash", "password_set_at",
-          "is_active", "deleted_at")
-       VALUES ($1, $2, 'Driver Test', $3, $4, $3, $5, $6)
+          "is_active", "deleted_at", "email_verified_at")
+       VALUES ($1, $2, 'Driver Test', $3, $4, $3, $5, $6, $7)
        RETURNING "id"`,
       [
         options.phone,
@@ -97,6 +100,7 @@ describe('Driver registration and credential auth (real Postgres)', () => {
         passwordHash,
         options.isActive ?? true,
         options.deleted ? new Date(nowMs) : null,
+        options.emailVerified ? new Date(nowMs) : null,
       ],
     );
     const userId = userRes.rows[0]!.id;
@@ -229,7 +233,7 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     expect(stored.rows[0]!.email).toBe('driver@example.test');
   });
 
-  it('registers a pending driver, hides duplicate emails, and verifies email once with expiry', async () => {
+  it('reclaims unverified registration emails and verifies the current email token once with expiry', async () => {
     const first = await createUser({ phone: '+919876543202' });
     const second = await createUser({ phone: '+919876543203' });
     const firstResult = await register(first, 'Unique@example.test');
@@ -237,18 +241,29 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     expect(firstResult.statusCode).toBe(200);
     expect(duplicateResult.statusCode).toBe(200);
     expect(duplicateResult.json()).toEqual(firstResult.json());
-    expect(email.sent).toHaveLength(1);
+    expect(email.sent).toHaveLength(2);
 
     const profile = await db.pool.query<{ status: string }>(
       'SELECT "status" FROM "driver_profiles" WHERE "user_id" = $1',
       [first.id],
     );
     expect(profile.rows[0]?.status).toBe('pending');
+    const claimantProfile = await db.pool.query(
+      'SELECT 1 FROM "driver_profiles" WHERE "user_id" = $1',
+      [second.id],
+    );
+    expect(claimantProfile.rowCount).toBe(1);
 
-    const rawToken = tokenFromLink(email.sent[0]!.link);
+    const displacedToken = tokenFromLink(email.sent[0]!.link);
+    expect((await app.inject({
+      method: 'POST',
+      url: '/driver/email/verify',
+      payload: { token: displacedToken },
+    })).statusCode).toBe(401);
+    const rawToken = tokenFromLink(email.sent[1]!.link);
     const storedToken = await db.pool.query<{ token_hash: string }>(
-      'SELECT "token_hash" FROM "email_tokens" WHERE "user_id" = $1',
-      [first.id],
+      'SELECT "token_hash" FROM "email_tokens" WHERE "user_id" = $1 ORDER BY "created_at" DESC LIMIT 1',
+      [second.id],
     );
     expect(storedToken.rows[0]!.token_hash).toBe(hashEmailToken(AUTH_PEPPER, rawToken));
 
@@ -257,6 +272,7 @@ describe('Driver registration and credential auth (real Postgres)', () => {
       url: '/driver/email/verify',
       payload: { token: rawToken },
     });
+
     expect(verified.statusCode).toBe(200);
     const reused = await app.inject({
       method: 'POST',
@@ -269,7 +285,7 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     nowMs += 60_001;
     const expiring = await createUser({ phone: '+919876543204' });
     await register(expiring, 'expiring@example.test');
-    const expiredToken = tokenFromLink(email.sent[1]!.link);
+    const expiredToken = tokenFromLink(email.sent[2]!.link);
     nowMs += 60_001;
     const expired = await app.inject({
       method: 'POST',
@@ -277,6 +293,85 @@ describe('Driver registration and credential auth (real Postgres)', () => {
       payload: { token: expiredToken },
     });
     expect(expired.statusCode).toBe(401);
+  });
+
+  it('displaces an unverified email holder but preserves a verified holder', async () => {
+    const verifiedHolder = await createUser({
+      phone: '+919876543213',
+      email: 'verified-owner@example.test',
+      password: 'VerifiedPass9!',
+      emailVerified: true,
+    });
+    const verifiedCandidate = await createUser({ phone: '+919876543214' });
+    const verifiedResult = await register(verifiedCandidate, verifiedHolder.email);
+    expect(verifiedResult.statusCode).toBe(200);
+    expect(verifiedResult.json()).toEqual({ ok: true });
+
+    const verifiedState = await db.pool.query<{
+      email: string;
+      password_hash: string;
+      email_verified_at: Date | null;
+    }>(
+      'SELECT "email", "password_hash", "email_verified_at" FROM "users" WHERE "id" = $1',
+      [verifiedHolder.id],
+    );
+    expect(verifiedState.rows[0]?.email).toBe(verifiedHolder.email);
+    expect(verifiedState.rows[0]?.password_hash).not.toBeNull();
+    expect(verifiedState.rows[0]?.email_verified_at).not.toBeNull();
+    const verifiedCandidateProfile = await db.pool.query(
+      'SELECT 1 FROM "driver_profiles" WHERE "user_id" = $1',
+      [verifiedCandidate.id],
+    );
+    expect(verifiedCandidateProfile.rowCount).toBe(0);
+
+    const unverifiedSquatter = await createUser({
+      phone: '+919876543215',
+      email: 'unverified-owner@example.test',
+      password: 'SquatterPass9!',
+      driverStatus: 'pending',
+    });
+    const realDriver = await createUser({ phone: '+919876543216' });
+    const realResult = await register(realDriver, unverifiedSquatter.email);
+    expect(realResult.statusCode).toBe(200);
+    expect(realResult.json()).toEqual({ ok: true });
+    expect(verifiedResult.json()).toEqual(realResult.json());
+
+    const displaced = await db.pool.query<{
+      email: string | null;
+      password_hash: string | null;
+      email_verified_at: Date | null;
+    }>(
+      `SELECT "email", "password_hash", "email_verified_at"
+       FROM "users" WHERE "id" = $1`,
+      [unverifiedSquatter.id],
+    );
+    expect(displaced.rows[0]).toEqual({
+      email: null,
+      password_hash: null,
+      email_verified_at: null,
+    });
+    const realDriverProfile = await db.pool.query(
+      'SELECT 1 FROM "driver_profiles" WHERE "user_id" = $1',
+      [realDriver.id],
+    );
+    expect(realDriverProfile.rowCount).toBe(1);
+    expect(email.sent.map((item) => item.to)).toEqual(['unverified-owner@example.test']);
+  });
+
+  it('prevents a displaced unverified squatter from logging in with the former password', async () => {
+    const squatter = await createUser({
+      phone: '+919876543217',
+      email: 'claimed-email@example.test',
+      password: 'SquatterPass9!',
+      driverStatus: 'pending',
+    });
+    const claimant = await createUser({ phone: '+919876543218' });
+    const result = await register(claimant, squatter.email);
+    expect(result.statusCode).toBe(200);
+
+    const loginAfterDisplacement = await login(squatter.phone, 'SquatterPass9!');
+    expect(loginAfterDisplacement.statusCode).toBe(401);
+    expect(loginAfterDisplacement.json()).toEqual({ error: 'Unauthorized' });
   });
 
   it('logs in pending drivers, uses generic credentials errors, rejects inactive users, and requires approval for gated routes', async () => {
@@ -373,6 +468,7 @@ describe('Driver registration and credential auth (real Postgres)', () => {
       password: PASSWORD,
       driverStatus: 'pending',
     });
+
     const prePasswordSet = await setPin(user.token, PASSWORD, '5729');
     expect(prePasswordSet.statusCode).toBe(401);
 
@@ -460,6 +556,109 @@ describe('Driver registration and credential auth (real Postgres)', () => {
       url: '/driver/login/pin',
       payload: { phone: user.phone, pin: '5729', deviceId: 'trusted-device' },
     })).statusCode).toBe(200);
+  });
+
+  it('counts wrong PIN setup passwords toward the account lock and blocks correct password while locked', async () => {
+    const user = await createUser({
+      phone: '+919876543219',
+      password: PASSWORD,
+      driverStatus: 'pending',
+    });
+    const passwordLogin = await login(user.phone, PASSWORD, 'pin-setup-lock-device');
+    expect(passwordLogin.statusCode).toBe(200);
+    const sessionToken = passwordLogin.json<{ token: string }>().token;
+    const maxFailuresResult = await db.pool.query<{ value: number }>(
+      'SELECT "value"::int AS "value" FROM "settings" WHERE "key" = $1',
+      ['auth.max_failed_logins'],
+    );
+    const maxFailures = maxFailuresResult.rows[0]!.value;
+    const lockMinutesResult = await db.pool.query<{ value: number }>(
+      'SELECT "value"::int AS "value" FROM "settings" WHERE "key" = $1',
+      ['auth.lock_minutes'],
+    );
+    const lockMinutes = lockMinutesResult.rows[0]!.value;
+
+    for (let attempt = 1; attempt < maxFailures; attempt += 1) {
+      expect((await setPin(sessionToken, 'WrongPass9!', '5729')).statusCode).toBe(401);
+    }
+    expect((await setPin(sessionToken, 'WrongPass9!', '5729')).statusCode).toBe(429);
+    expect((await setPin(sessionToken, PASSWORD, '5729')).statusCode).toBe(429);
+
+    nowMs += lockMinutes * 60_000 + 1;
+    expect((await setPin(sessionToken, PASSWORD, '5729')).statusCode).toBe(200);
+    const counters = await db.pool.query<{
+      failed_login_count: number;
+      locked_until: Date | null;
+    }>(
+      'SELECT "failed_login_count", "locked_until" FROM "users" WHERE "id" = $1',
+      [user.id],
+    );
+    expect(counters.rows[0]?.failed_login_count).toBe(0);
+    expect(counters.rows[0]?.locked_until).toBeNull();
+  });
+
+  it('caps tracked unknown phone failures and removes expired lock entries when inserting', async () => {
+    await setSetting('auth.max_failed_logins', 1);
+    const [maxFailuresResult, lockMinutesResult] = await Promise.all([
+      db.pool.query<{ value: number }>(
+        'SELECT "value"::int AS "value" FROM "settings" WHERE "key" = $1',
+        ['auth.max_failed_logins'],
+      ),
+      db.pool.query<{ value: number }>(
+        'SELECT "value"::int AS "value" FROM "settings" WHERE "key" = $1',
+        ['auth.lock_minutes'],
+      ),
+    ]);
+    const maxFailures = maxFailuresResult.rows[0]!.value;
+    const lockMinutes = lockMinutesResult.rows[0]!.value;
+    const service = new DriverAuthService(
+      db.pool,
+      new SettingsService(db.pool, () => nowMs),
+      email,
+      AUTH_PEPPER,
+      '',
+      () => nowMs,
+    );
+    const failUnknownPhone = Reflect.get(service, 'failUnknownPhone');
+    if (typeof failUnknownPhone !== 'function') {
+      throw new Error('Expected unknown phone failure handler');
+    }
+
+    for (let index = 0; index < 10_001; index += 1) {
+      try {
+        Reflect.apply(failUnknownPhone, service, [
+          `+1999${index.toString().padStart(10, '0')}`,
+          maxFailures,
+          lockMinutes,
+          false,
+        ]);
+      } catch {
+        // Each attempt is expected to be rejected after updating the tracker.
+      }
+    }
+    const tracked = Reflect.get(service, 'unknownPhoneFailures');
+    expect(tracked).toBeInstanceOf(Map);
+    if (!(tracked instanceof Map)) {
+      throw new Error('Expected unknown phone failure map');
+    }
+    expect(tracked.size).toBe(10_000);
+    const oldestPhone = `+1999${'0'.padStart(10, '0')}`;
+    const newestPhone = `+1999${'10000'.padStart(10, '0')}`;
+    expect(tracked.has(hmacSha256Hex(AUTH_PEPPER, `driver_login_phone:${oldestPhone}`))).toBe(false);
+    expect(tracked.has(hmacSha256Hex(AUTH_PEPPER, `driver_login_phone:${newestPhone}`))).toBe(true);
+
+    nowMs += lockMinutes * 60_000 + 1;
+    try {
+      Reflect.apply(failUnknownPhone, service, [
+        '+199900000000000',
+        maxFailures,
+        lockMinutes,
+        false,
+      ]);
+    } catch {
+      // The new attempt is rejected after expired entries are pruned.
+    }
+    expect(tracked.size).toBe(1);
   });
 
   it('keeps forgot-password responses generic, caps reset emails, and reset revokes sessions and clears PIN', async () => {

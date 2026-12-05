@@ -29,6 +29,8 @@ interface PhoneFailureState {
   lockedUntilMs: number | null;
 }
 
+const MAX_TRACKED_PHONES = 10_000;
+
 export class EmailDeliveryError extends Error {
   constructor(cause: unknown) {
     super('Email delivery failed', { cause });
@@ -84,13 +86,27 @@ export class DriverAuthService {
 
       validatePassword(input.password, user.phone, minLength);
 
-      const duplicateEmail = await client.query(
-        'SELECT 1 FROM "users" WHERE lower("email") = $1 LIMIT 1',
+      const emailHolderRes = await client.query<{
+        id: string;
+        email_verified_at: Date | null;
+      }>(
+        `SELECT "id", "email_verified_at"
+         FROM "users" WHERE lower("email") = $1
+         FOR UPDATE`,
         [normalizedEmail],
       );
-      if (duplicateEmail.rowCount) {
+      const emailHolder = emailHolderRes.rows[0];
+      if (emailHolder && emailHolder.email_verified_at !== null) {
         await client.query('ROLLBACK');
         return { ok: true };
+      }
+      if (emailHolder) {
+        await client.query(
+          `UPDATE "users"
+           SET "email" = NULL, "password_hash" = NULL, "email_verified_at" = NULL
+           WHERE "id" = $1 AND "email_verified_at" IS NULL`,
+          [emailHolder.id],
+        );
       }
 
       const profileRes = await client.query(
@@ -314,37 +330,85 @@ export class DriverAuthService {
     password: string;
     pin: string;
   }): Promise<{ ok: true }> {
-    const [minimum, maximum] = await Promise.all([
+    const [minimum, maximum, maxFailures, lockMinutes] = await Promise.all([
       this.settings.getPositiveIntSetting('auth.pin_min_length'),
       this.settings.getPositiveIntSetting('auth.pin_max_length'),
+      this.settings.getPositiveIntSetting('auth.max_failed_logins'),
+      this.settings.getPositiveIntSetting('auth.lock_minutes'),
     ]);
     validatePin(input.pin, minimum, maximum);
 
-    const userRes = await this.pool.query<{
-      phone: string;
-      password_hash: string | null;
-      password_login_at: Date | null;
-    }>(
-      `SELECT u."phone", u."password_hash", ds."password_login_at"
-       FROM "users" u
-       JOIN "device_sessions" ds ON ds."user_id" = u."id"
-       WHERE u."id" = $1 AND ds."id" = $2 AND ds."revoked_at" IS NULL AND ds."expires_at" > $3`,
-      [input.userId, input.sessionId, new Date(this.nowFn())],
-    );
-    const row = userRes.rows[0];
-    if (!row || row.password_login_at === null || !row.password_hash) {
-      throw new UnauthorizedError('Password login required on this device');
-    }
-    if (!(await verifyCredential(row.password_hash, input.password))) {
-      throw new UnauthorizedError('Invalid password');
-    }
+    const nowMs = this.nowFn();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const userRes = await client.query<{
+        password_hash: string | null;
+        password_login_at: Date | null;
+        failed_login_count: number;
+        locked_until: Date | null;
+      }>(
+        `SELECT u."password_hash", u."failed_login_count", u."locked_until",
+                ds."password_login_at"
+         FROM "users" u
+         JOIN "device_sessions" ds ON ds."user_id" = u."id"
+         WHERE u."id" = $1 AND ds."id" = $2
+           AND ds."revoked_at" IS NULL AND ds."expires_at" > $3
+         FOR UPDATE OF u, ds`,
+        [input.userId, input.sessionId, new Date(nowMs)],
+      );
+      const row = userRes.rows[0];
+      if (!row || row.password_login_at === null || !row.password_hash) {
+        throw new UnauthorizedError('Password login required on this device');
+      }
+      if (row.locked_until && new Date(row.locked_until).getTime() > nowMs) {
+        throw new RateLimitError(
+          Math.ceil((new Date(row.locked_until).getTime() - nowMs) / 1000),
+        );
+      }
+      if (row.locked_until) {
+        await client.query(
+          `UPDATE "users" SET "failed_login_count" = 0, "locked_until" = NULL
+           WHERE "id" = $1`,
+          [input.userId],
+        );
+      }
 
-    const pinHash = await hashCredential(input.pin);
-    await this.pool.query(
-      'UPDATE "users" SET "pin_hash" = $2 WHERE "id" = $1',
-      [input.userId, pinHash],
-    );
-    return { ok: true };
+      if (!(await verifyCredential(row.password_hash, input.password))) {
+        const lockedAt = new Date(nowMs + lockMinutes * 60_000);
+        const failures = await client.query<{ failed_login_count: number }>(
+          `UPDATE "users"
+           SET "failed_login_count" = "failed_login_count" + 1,
+               "locked_until" = CASE
+                 WHEN "failed_login_count" + 1 >= $2 THEN $3::timestamptz
+                 ELSE NULL
+               END
+           WHERE "id" = $1
+           RETURNING "failed_login_count"`,
+          [input.userId, maxFailures, lockedAt],
+        );
+        await client.query('COMMIT');
+        if ((failures.rows[0]?.failed_login_count ?? 0) >= maxFailures) {
+          throw new RateLimitError(lockMinutes * 60);
+        }
+        throw new UnauthorizedError('Invalid password');
+      }
+
+      const pinHash = await hashCredential(input.pin);
+      await client.query(
+        `UPDATE "users"
+         SET "pin_hash" = $2, "failed_login_count" = 0, "locked_until" = NULL
+         WHERE "id" = $1`,
+        [input.userId, pinHash],
+      );
+      await client.query('COMMIT');
+      return { ok: true };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async loginWithPin(input: {
@@ -632,6 +696,24 @@ export class DriverAuthService {
   ): never {
     const key = this.phoneFailureKey(phone);
     const nowMs = this.nowFn();
+    const isNewEntry = !this.unknownPhoneFailures.has(key);
+    if (isNewEntry) {
+      for (const [trackedKey, trackedState] of this.unknownPhoneFailures) {
+        if (
+          trackedState.lockedUntilMs !== null &&
+          trackedState.lockedUntilMs <= nowMs
+        ) {
+          this.unknownPhoneFailures.delete(trackedKey);
+        }
+      }
+      while (this.unknownPhoneFailures.size >= MAX_TRACKED_PHONES) {
+        const oldestKey = this.unknownPhoneFailures.keys().next().value;
+        if (oldestKey === undefined) {
+          break;
+        }
+        this.unknownPhoneFailures.delete(oldestKey);
+      }
+    }
     let state = this.unknownPhoneFailures.get(key);
     if (state?.lockedUntilMs && state.lockedUntilMs > nowMs) {
       throw new RateLimitError(Math.ceil((state.lockedUntilMs - nowMs) / 1000));
