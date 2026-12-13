@@ -3,6 +3,7 @@ import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
 import { MockGateway } from './services/gateway.js';
 import { PaymentService } from './services/payments.js';
+import { RefundService } from './services/refunds.js';
 import { SettingsService } from './services/settings.js';
 
 async function main(): Promise<void> {
@@ -27,13 +28,15 @@ async function main(): Promise<void> {
   });
 
   const payments = new PaymentService(pool, new SettingsService(pool), paymentGateway);
+  const refunds = new RefundService(pool, paymentGateway);
   let sweeping = false;
   const sweep = setInterval(() => {
     if (sweeping) return;
     sweeping = true;
     payments
       .cancelUnpaidOrders()
-      .catch((err) => app.log.error({ err }, 'Unpaid order sweep failed'))
+      .then(() => refunds.processRefunds())
+      .catch((err) => app.log.error({ err }, 'Payment sweep failed'))
       .finally(() => {
         sweeping = false;
       });

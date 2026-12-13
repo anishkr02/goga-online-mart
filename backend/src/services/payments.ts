@@ -1,7 +1,9 @@
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
 import type { PaymentGateway } from './gateway.js';
+import { postLedger } from './ledger.js';
 import type { SettingsService } from './settings.js';
+import { releaseOrderStock } from './stock.js';
 
 interface Capture {
   gatewayOrderId: string;
@@ -206,8 +208,14 @@ export class PaymentService {
     const confirms =
       order.status === 'pending_payment' &&
       capture.amountPaise === Number(order.total_payable_paise);
-    await this.writeLedger(client, gatewayName, capture, orderId,
-      confirms ? 'ORDER_HOLD' : 'CUSTOMER_REFUND_PAYABLE');
+    await postLedger(client, {
+      kind: 'customer_payment',
+      orderId,
+      key: `capture:${gatewayName}:${capture.gatewayPaymentId}`,
+      debit: 'GATEWAY_CLEARING',
+      credit: confirms ? 'ORDER_HOLD' : 'CUSTOMER_REFUND_PAYABLE',
+      amountPaise: capture.amountPaise,
+    });
 
     if (confirms) {
       const graceSeconds = await client.query<{ value: number }>(
@@ -236,29 +244,6 @@ export class PaymentService {
       ]);
     }
     return 'refund_due';
-  }
-
-  private async writeLedger(
-    client: PoolClient,
-    gatewayName: string,
-    capture: Capture,
-    orderId: string,
-    creditCode: 'ORDER_HOLD' | 'CUSTOMER_REFUND_PAYABLE',
-  ): Promise<void> {
-    const txn = await client.query<{ id: string }>(
-      `INSERT INTO "ledger_transactions" ("kind", "ref_type", "ref_id", "idempotency_key")
-       VALUES ('customer_payment', 'order', $1, $2) RETURNING "id"`,
-      [orderId, `capture:${gatewayName}:${capture.gatewayPaymentId}`],
-    );
-    await client.query(
-      `INSERT INTO "ledger_entries" ("txn_id", "account_id", "debit_paise", "credit_paise")
-       SELECT $1, "id",
-              CASE WHEN "code" = 'GATEWAY_CLEARING' THEN $2::bigint ELSE 0 END,
-              CASE WHEN "code" = $3 THEN $2::bigint ELSE 0 END
-       FROM "ledger_accounts"
-       WHERE "code" IN ('GATEWAY_CLEARING', $3) AND "owner_id" IS NULL`,
-      [txn.rows[0]!.id, capture.amountPaise, creditCode],
-    );
   }
 
   /** Cancel orders left unpaid too long and free their stock. */
@@ -297,42 +282,7 @@ export class PaymentService {
         `UPDATE "shop_orders" SET "status" = 'cancelled' WHERE "order_id" = $1`,
         [orderId],
       );
-      // Release exactly what was reserved, in product order to avoid deadlocks.
-      const reserved = await client.query<{
-        product_id: string;
-        shop_order_id: string;
-        qty: number;
-      }>(
-        `SELECT m."product_id", m."shop_order_id", m."reserved_delta" AS "qty"
-         FROM "inventory_movements" m JOIN "shop_orders" so ON so."id" = m."shop_order_id"
-         WHERE so."order_id" = $1 AND m."movement_type" = 'reserve'
-         ORDER BY m."product_id"`,
-        [orderId],
-      );
-      for (const line of reserved.rows) {
-        const after = await client.query<{ a: number; r: number }>(
-          `UPDATE "inventory"
-           SET "quantity_available" = "quantity_available" + $2,
-               "quantity_reserved" = "quantity_reserved" - $2
-           WHERE "product_id" = $1
-           RETURNING "quantity_available" AS "a", "quantity_reserved" AS "r"`,
-          [line.product_id, line.qty],
-        );
-        await client.query(
-          `INSERT INTO "inventory_movements"
-             ("product_id", "movement_type", "available_delta", "reserved_delta",
-              "available_after", "reserved_after", "shop_order_id")
-           VALUES ($1, 'release', $2, $3, $4, $5, $6)`,
-          [
-            line.product_id,
-            line.qty,
-            -line.qty,
-            after.rows[0]!.a,
-            after.rows[0]!.r,
-            line.shop_order_id,
-          ],
-        );
-      }
+      await releaseOrderStock(client, orderId);
       return true;
     });
   }

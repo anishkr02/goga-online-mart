@@ -3,12 +3,19 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { createRequireRole } from '../middleware/auth.js';
 import type { PaymentService } from '../services/payments.js';
+import type { RefundService } from '../services/refunds.js';
 
 const paramsSchema = z.object({ id: z.string().uuid() });
 
 export function registerPaymentRoutes(
   app: FastifyInstance,
-  deps: { pool: Pool; authTokenPepper: string; service: PaymentService; nowFn: () => number },
+  deps: {
+    pool: Pool;
+    authTokenPepper: string;
+    service: PaymentService;
+    refunds: RefundService;
+    nowFn: () => number;
+  },
 ): void {
   const requireCustomer = createRequireRole(
     deps.pool,
@@ -25,6 +32,11 @@ export function registerPaymentRoutes(
   app.get('/orders/:id/payment', { preHandler: [requireCustomer] }, async (request) => {
     const { id } = paramsSchema.parse(request.params);
     return deps.service.getStatus(request.auth!.userId, id);
+  });
+
+  app.post('/orders/:id/cancel', { preHandler: [requireCustomer] }, async (request) => {
+    const { id } = paramsSchema.parse(request.params);
+    return deps.refunds.cancelOrder(request.auth!.userId, id);
   });
 
   // Separate scope: the signature is checked against the exact bytes received.

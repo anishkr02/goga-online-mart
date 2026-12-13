@@ -1,0 +1,225 @@
+import type { Pool, PoolClient } from 'pg';
+import { HttpError } from '../errors.js';
+import type { PaymentGateway } from './gateway.js';
+import { postLedger } from './ledger.js';
+import { releaseOrderStock } from './stock.js';
+
+interface OrderRow {
+  id: string;
+  status: string;
+  payment_status: string;
+  grace_until: Date | null;
+}
+
+interface RefundRow {
+  id: string;
+  order_id: string;
+  payment_id: string;
+  amount_paise: string;
+  gateway_order_id: string;
+  gateway_payment_id: string;
+}
+
+export class RefundService {
+  constructor(
+    private readonly pool: Pool,
+    private readonly gateway: PaymentGateway | undefined,
+    private readonly nowFn: () => number = () => Date.now(),
+  ) {}
+
+  private async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await work(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Customer cancel. Allowed during the grace time, or later while no driver is
+   * assigned. Never once goods have left a shop.
+   */
+  async cancelOrder(customerId: string, orderId: string) {
+    await this.transaction(async (client) => {
+      const res = await client.query<OrderRow>(
+        `SELECT "id", "status", "payment_status", "grace_until" FROM "orders"
+         WHERE "id" = $1 AND "customer_id" = $2 FOR UPDATE`,
+        [orderId, customerId],
+      );
+      const order = res.rows[0];
+      if (!order) throw new HttpError(404, 'Order not found');
+      if (order.status === 'cancelled') return; // a repeated tap changes nothing
+      if (order.status === 'completed') throw this.tooLate();
+      if (order.status === 'placed') await this.checkStillCancellable(client, order);
+
+      await client.query(
+        `UPDATE "orders" SET "status" = 'cancelled', "cancelled_at" = $2,
+           "cancel_reason" = 'customer_cancel' WHERE "id" = $1`,
+        [orderId, new Date(this.nowFn())],
+      );
+      await client.query(`UPDATE "shop_orders" SET "status" = 'cancelled' WHERE "order_id" = $1`, [
+        orderId,
+      ]);
+      await client.query(`UPDATE "deliveries" SET "status" = 'cancelled' WHERE "order_id" = $1`, [
+        orderId,
+      ]);
+      await releaseOrderStock(client, orderId);
+
+      const paid = await client.query<{ id: string; amount_paise: string }>(
+        `SELECT p."id", p."amount_paise" FROM "payments" p
+         WHERE p."order_id" = $1 AND p."status" = 'captured'
+           AND NOT EXISTS (SELECT 1 FROM "refunds" r WHERE r."payment_id" = p."id")`,
+        [orderId],
+      );
+      for (const payment of paid.rows) {
+        const amountPaise = Number(payment.amount_paise);
+        await client.query(
+          `INSERT INTO "refunds"
+             ("order_id", "payment_id", "amount_paise", "reason", "requested_by")
+           VALUES ($1, $2, $3, 'customer_cancel', $4)`,
+          [orderId, payment.id, amountPaise, customerId],
+        );
+        await postLedger(client, {
+          kind: 'order_cancelled',
+          orderId,
+          key: `cancel:${payment.id}`,
+          debit: 'ORDER_HOLD',
+          credit: 'CUSTOMER_REFUND_PAYABLE',
+          amountPaise,
+        });
+      }
+    });
+
+    // Try to send the money now. The background sweep retries if this fails.
+    await this.processRefunds(orderId).catch((err) => this.logFailure(orderId, err));
+    return this.summary(orderId);
+  }
+
+  private tooLate(): HttpError {
+    return new HttpError(409, 'This order can no longer be cancelled');
+  }
+
+  private async checkStillCancellable(client: PoolClient, order: OrderRow): Promise<void> {
+    const res = await client.query<{ left_shop: boolean; driver: boolean }>(
+      `SELECT
+         EXISTS (SELECT 1 FROM "shop_orders" WHERE "order_id" = $1
+                 AND "status" IN ('picked_up','delivered'))
+         OR EXISTS (SELECT 1 FROM "deliveries" WHERE "order_id" = $1
+                 AND "status" IN ('picked_up','on_the_way','delivered','failed')) AS "left_shop",
+         EXISTS (SELECT 1 FROM "deliveries" d LEFT JOIN "trips" t ON t."id" = d."trip_id"
+                 WHERE d."order_id" = $1
+                   AND (d."status" = 'assigned' OR t."status" IN ('assigned','in_progress'))
+                ) AS "driver"`,
+      [order.id],
+    );
+    const { left_shop: leftShop, driver } = res.rows[0]!;
+    const inGrace = order.grace_until !== null && this.nowFn() <= order.grace_until.getTime();
+    if (leftShop || (driver && !inGrace)) throw this.tooLate();
+  }
+
+  private async summary(orderId: string) {
+    const res = await this.pool.query<{ status: string; payment_status: string }>(
+      'SELECT "status", "payment_status" FROM "orders" WHERE "id" = $1',
+      [orderId],
+    );
+    const refunds = await this.pool.query<{ status: string; amount_paise: string }>(
+      'SELECT "status", "amount_paise" FROM "refunds" WHERE "order_id" = $1 ORDER BY "created_at"',
+      [orderId],
+    );
+    return {
+      orderId,
+      status: res.rows[0]!.status,
+      paymentStatus: res.rows[0]!.payment_status,
+      refunds: refunds.rows.map((r) => ({ status: r.status, amountPaise: Number(r.amount_paise) })),
+    };
+  }
+
+  private logFailure(id: string, err: unknown): void {
+    console.error('Refund attempt failed', id, err instanceof Error ? err.message : err);
+  }
+
+  /**
+   * Send every automatic refund that is still open. Safe to repeat: the gateway
+   * is given our refund id, so the same refund is never paid twice.
+   */
+  async processRefunds(orderId?: string): Promise<void> {
+    const gateway = this.gateway;
+    if (!gateway) return;
+    const due = await this.pool.query<RefundRow>(
+      `SELECT r."id", r."order_id", r."payment_id", r."amount_paise",
+              p."gateway_order_id", p."gateway_payment_id"
+       FROM "refunds" r JOIN "payments" p ON p."id" = r."payment_id"
+       WHERE r."status" IN ('requested','processing') AND r."reason" IN ('customer_cancel','other')
+         AND p."gateway" = $1 AND ($2::uuid IS NULL OR r."order_id" = $2::uuid)
+       ORDER BY r."updated_at" LIMIT 100`,
+      [gateway.name, orderId ?? null],
+    );
+    for (const refund of due.rows) {
+      try {
+        await this.send(gateway, refund);
+      } catch (err) {
+        this.logFailure(refund.id, err);
+      }
+    }
+  }
+
+  private async send(gateway: PaymentGateway, refund: RefundRow): Promise<void> {
+    // Saved before calling out, so a crash leaves a visible "processing" refund.
+    await this.pool.query(
+      `UPDATE "refunds" SET "status" = 'processing' WHERE "id" = $1 AND "status" = 'requested'`,
+      [refund.id],
+    );
+    const amountPaise = Number(refund.amount_paise);
+    const result = await gateway.refund({
+      refundId: refund.id,
+      gatewayOrderId: refund.gateway_order_id,
+      gatewayPaymentId: refund.gateway_payment_id,
+      amountPaise,
+    });
+
+    await this.transaction(async (client) => {
+      const orderRes = await client.query<{ status: string }>(
+        'SELECT "status" FROM "orders" WHERE "id" = $1 FOR UPDATE',
+        [refund.order_id],
+      );
+      const updated = await client.query(
+        `UPDATE "refunds" SET "status" = $2::refund_status, "gateway_refund_id" = $3
+         WHERE "id" = $1 AND "status" = 'processing'`,
+        [
+          refund.id,
+          result.status === 'pending' ? 'processing' : result.status,
+          result.gatewayRefundId,
+        ],
+      );
+      if (updated.rowCount !== 1 || result.status !== 'completed') return;
+
+      await postLedger(client, {
+        kind: 'refund_paid',
+        orderId: refund.order_id,
+        key: `refund:${refund.id}`,
+        debit: 'CUSTOMER_REFUND_PAYABLE',
+        credit: 'GATEWAY_CLEARING',
+        amountPaise,
+      });
+      await client.query(`UPDATE "payments" SET "status" = 'refunded' WHERE "id" = $1`, [
+        refund.payment_id,
+      ]);
+      // An extra payment refunded on a live order leaves that order "paid".
+      if (orderRes.rows[0]!.status === 'cancelled') {
+        await client.query(
+          `UPDATE "orders" SET "payment_status" = 'refunded' WHERE "id" = $1
+             AND NOT EXISTS (SELECT 1 FROM "payments"
+                             WHERE "order_id" = $1 AND "status" = 'captured')`,
+          [refund.order_id],
+        );
+      }
+    });
+  }
+}

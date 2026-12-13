@@ -12,6 +12,7 @@ import { registerOrderRoutes } from './routes/orders.js';
 import { registerPaymentRoutes } from './routes/payments.js';
 import type { PaymentGateway } from './services/gateway.js';
 import { PaymentService } from './services/payments.js';
+import { RefundService } from './services/refunds.js';
 import { registerQuoteRoutes } from './routes/quotes.js';
 import type { DistanceProvider } from './pricing/distance.js';
 import { DriverAuthService } from './services/driver-auth.js';
@@ -183,6 +184,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     pool: options.pool,
     authTokenPepper: options.authTokenPepper,
     service: new PaymentService(options.pool, settings, options.paymentGateway, nowFn),
+    refunds: new RefundService(options.pool, options.paymentGateway, nowFn),
     nowFn,
   });
 
