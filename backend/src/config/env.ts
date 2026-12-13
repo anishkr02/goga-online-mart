@@ -36,6 +36,11 @@ const envSchema = z.object({
     .string()
     .min(16, 'AUTH_TOKEN_PEPPER must be at least 16 characters'),
   SMS_PROVIDER: z.enum(['mock']).default('mock'),
+  // Empty = payments off. There is deliberately no default secret.
+  PAYMENT_WEBHOOK_SECRET: z.preprocess(
+    (val) => (val === '' ? undefined : val),
+    z.string().min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 characters').optional(),
+  ),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
