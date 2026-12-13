@@ -7,6 +7,7 @@ import {
   DRIVER_AUTH_TESTS_SQL_PATH,
   FEE_TESTS_SQL_PATH,
   MIGRATIONS_DIR,
+  STEP2_TESTS_SQL_PATH,
   type ScratchDatabase,
 } from './helpers/db.js';
 
@@ -33,7 +34,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     ).toBe('nijomart_test');
   });
 
-  it('applies V1, migration 2, and migration 3 on a fresh DB, verifies 46 public tables, and passes both SQL test suites', async () => {
+  it('applies migrations 1 to 4 on a fresh DB, verifies 52 public tables, and passes all SQL test suites', async () => {
     db = await createScratchDatabase(false);
 
     const firstRun = await runMigrations(db.pool, MIGRATIONS_DIR);
@@ -41,6 +42,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261202_000001_nijomart_v1.sql',
       '20261202_000002_driver_auth_and_commission.sql',
       '20261202_000003_auth_reset_email_cap.sql',
+      '20261213_000004_seller_inventory.sql',
     ]);
     expect(firstRun.skipped).toEqual([]);
 
@@ -51,15 +53,16 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261202_000001_nijomart_v1.sql',
       '20261202_000002_driver_auth_and_commission.sql',
       '20261202_000003_auth_reset_email_cap.sql',
+      '20261213_000004_seller_inventory.sql',
     ]);
 
-    // 45 V1 tables + email_tokens = 46 public domain tables (plus schema_migrations with RLS enabled)
+    // 45 V1 tables + email_tokens + 6 from migration 4 = 52 public domain tables (plus schema_migrations with RLS enabled)
     const tableCountRes = await db.pool.query<{ cnt: number }>(
       `SELECT count(*)::int AS "cnt"
        FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`,
     );
-    expect(tableCountRes.rows[0]?.cnt).toBe(46);
+    expect(tableCountRes.rows[0]?.cnt).toBe(52);
 
     // Run V1 fee reference & schema self-tests
     const feeTestSql = await fs.readFile(FEE_TESTS_SQL_PATH, 'utf8');
@@ -76,6 +79,12 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     expect(authResults[authResults.length - 1]?.rows[0]?.result).toBe(
       'DRIVER AUTH + COMMISSION TESTS PASSED',
     );
+
+    const step2Sql = await fs.readFile(STEP2_TESTS_SQL_PATH, 'utf8');
+    const step2Res = await db.pool.query<{ result: string }>(step2Sql);
+    const step2Results = Array.isArray(step2Res) ? step2Res : [step2Res];
+    // the script ends with ROLLBACK, so the PASSED row is second to last
+    expect(step2Results[step2Results.length - 2]?.rows[0]?.result).toBe('STEP 2 TESTS PASSED');
   });
 
   it('enforces device_sessions password_login_at and pin_failed_count constraints from migration 2', async () => {
