@@ -8,6 +8,7 @@ import { RateLimiter } from './middleware/rate-limit.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerOrderRoutes } from './routes/orders.js';
 import { registerQuoteRoutes } from './routes/quotes.js';
 import type { DistanceProvider } from './pricing/distance.js';
 import { DriverAuthService } from './services/driver-auth.js';
@@ -163,6 +164,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     settings,
     authTokenPepper: options.authTokenPepper,
     distanceProvider: options.distanceProvider,
+    nowFn,
+  });
+  registerOrderRoutes(app, {
+    pool: options.pool,
+    settings,
+    authTokenPepper: options.authTokenPepper,
     nowFn,
   });
 

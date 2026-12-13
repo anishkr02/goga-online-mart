@@ -121,8 +121,9 @@ describe('delivery quote endpoint (real Postgres)', () => {
   ): Promise<TestShop> {
     const result = await db.pool.query<{ id: string }>(
       `INSERT INTO "shops"
-         ("seller_user_id", "name", "address_text", "lat", "lng", "is_active")
-       VALUES ($1, $2, 'Test', $3, $4, $5) RETURNING "id"`,
+         ("seller_user_id", "name", "address_text", "lat", "lng", "is_active",
+          "is_open", "onboarding_status")
+       VALUES ($1, $2, 'Test', $3, $4, $5, true, 'approved') RETURNING "id"`,
       [
         sellerId,
         `Shop ${generateOpaqueToken().slice(0, 12)}`,
