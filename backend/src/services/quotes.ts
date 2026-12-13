@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { HttpError } from '../errors.js';
 import {
@@ -16,6 +16,16 @@ import {
 import { pointInPolygon, parseGeoJsonPolygon } from '../pricing/zones.js';
 import type { DeliveryMode } from '../pricing/rules.js';
 import type { SettingsService } from './settings.js';
+
+export type PricingSnapshot = Awaited<ReturnType<SettingsService['getSnapshot']>>;
+
+/** Values already fixed by a quote, so an order never calls the maps provider again. */
+export interface KnownDistance {
+  farthestShopId: string;
+  meters: number;
+  source: string;
+  townPricing: boolean;
+}
 
 export interface QuoteItemInput {
   productId: string;
@@ -44,6 +54,9 @@ interface ProductRow {
   is_active: boolean;
   is_available: boolean;
   shop_active: boolean;
+  shop_open: boolean;
+  onboarding_status: string;
+  category_id: string;
   commission_bp: number;
   commission_zero_at_mrp: boolean;
 }
@@ -70,7 +83,7 @@ function roundCoordinate(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function hashCart(input: CreateQuoteInput): string {
+export function hashCart(input: CreateQuoteInput): string {
   const items = input.items
     .map(({ productId, qty }) => ({ productId, qty }))
     .sort((a, b) => a.productId.localeCompare(b.productId) || a.qty - b.qty);
@@ -93,22 +106,79 @@ export class QuoteService {
 
   async createQuote(customerId: string, input: CreateQuoteInput) {
     const snapshot = await this.settings.getSnapshot();
-    const [validMinutes, zonesRes] = await Promise.all([
-      this.settings.getPositiveIntSetting('quote.valid_minutes'),
-      this.pool.query<ZoneRow>(
-        `SELECT "id", "polygon", "is_town_core", "max_distance_window_m",
-                "max_distance_on_demand_m", "max_distance_food_m"
-         FROM "zones" WHERE "is_active" = true
-         ORDER BY "is_town_core" DESC, "id" ASC`,
-      ),
-    ]);
+    const validMinutes = await this.settings.getPositiveIntSetting('quote.valid_minutes');
+    const priced = await this.price(customerId, input, this.pool, snapshot);
+    const expiresAt = new Date(this.nowFn() + validMinutes * 60_000);
+    const quoteRes = await this.pool.query<{ id: string }>(
+      `INSERT INTO "delivery_quotes"
+         ("customer_id", "mode", "shop_ids", "farthest_shop_id",
+          "delivery_lat", "delivery_lng", "zone_id", "distance_m",
+          "distance_source", "town_pricing", "delivery_fee_paise",
+          "extra_pickup_fee_paise", "platform_fee_paise", "gst_paise",
+          "basket_paise", "rule_version", "cart_hash", "expires_at")
+       VALUES ($1, $2, $3::uuid[], $4, $5, $6, $7, $8, $9, $10,
+               $11, $12, $13, $14, $15, $16, $17, $18)
+       RETURNING "id"`,
+      [
+        customerId,
+        input.mode,
+        priced.shopIds,
+        priced.farthestShopId,
+        input.deliveryLat,
+        input.deliveryLng,
+        priced.zoneId,
+        priced.distanceM,
+        priced.distanceSource,
+        priced.townPricing,
+        priced.deliveryFeePaise,
+        priced.extraPickupFeePaise,
+        priced.platformFeePaise,
+        priced.gstPaise,
+        priced.itemsTotalPaise,
+        snapshot.pricingRules.version,
+        hashCart(input),
+        expiresAt,
+      ],
+    );
 
-    const productsRes = await this.pool.query<ProductRow>(
+    return {
+      quoteId: quoteRes.rows[0]!.id,
+      expiresAt: expiresAt.toISOString(),
+      mode: input.mode,
+      distanceM: priced.distanceM,
+      townPricing: priced.townPricing,
+      itemsTotalPaise: priced.itemsTotalPaise,
+      platformFeePaise: priced.platformFeePaise,
+      deliveryFeePaise: priced.deliveryFeePaise,
+      extraPickupFeePaise: priced.extraPickupFeePaise,
+      gstPaise: priced.gstPaise,
+      totalPayablePaise: priced.totalPayablePaise,
+      ruleVersion: snapshot.pricingRules.version,
+    };
+  }
+
+  /** Validate a cart and price it from the database. Used by quotes and by orders. */
+  async price(
+    customerId: string,
+    input: CreateQuoteInput,
+    db: Pool | PoolClient,
+    snapshot: PricingSnapshot,
+    known?: KnownDistance,
+  ) {
+    const zonesRes = await db.query<ZoneRow>(
+      `SELECT "id", "polygon", "is_town_core", "max_distance_window_m",
+              "max_distance_on_demand_m", "max_distance_food_m"
+       FROM "zones" WHERE "is_active" = true
+       ORDER BY "is_town_core" DESC, "id" ASC`,
+    );
+
+    const productsRes = await db.query<ProductRow>(
       `SELECT p."id", p."shop_id", s."lat" AS "shop_lat", s."lng" AS "shop_lng",
               s."seller_user_id", p."name", p."price_paise", p."mrp_paise",
               p."is_hot_food" AS "product_hot_food", c."is_hot_food" AS "category_hot_food",
               p."is_perishable", p."is_active", p."is_available",
-              s."is_active" AS "shop_active", c."commission_bp",
+              s."is_active" AS "shop_active", s."is_open" AS "shop_open",
+              s."onboarding_status", p."category_id", c."commission_bp",
               c."commission_zero_at_mrp"
        FROM "products" p
        JOIN "shops" s ON s."id" = p."shop_id"
@@ -125,7 +195,9 @@ export class QuoteService {
           !product.is_active ||
           !product.is_available ||
           product.is_perishable ||
-          !product.shop_active,
+          !product.shop_active ||
+          !product.shop_open ||
+          product.onboarding_status !== 'approved',
       )
     ) {
       throw new HttpError(422, 'Unable to quote this cart');
@@ -137,6 +209,15 @@ export class QuoteService {
       throw new HttpError(422, 'Unable to quote this cart');
     }
     if (validProducts.some((product) => product.seller_user_id === customerId)) {
+      throw new HttpError(422, 'Unable to quote this cart');
+    }
+    const ownShopRes = await db.query(
+      `SELECT 1 FROM "shop_members"
+       WHERE "user_id" = $1 AND "member_role" = 'owner' AND "is_active" = true
+         AND "shop_id" = ANY($2::uuid[]) LIMIT 1`,
+      [customerId, validProducts.map((product) => product.shop_id)],
+    );
+    if (ownShopRes.rows.length > 0) {
       throw new HttpError(422, 'Unable to quote this cart');
     }
 
@@ -170,35 +251,51 @@ export class QuoteService {
       throw new HttpError(422, 'outside delivery area');
     }
 
-    const provider =
-      this.distanceProvider ??
-      new StraightLineProvider(
-        await this.settings.getSetting(
-          'batch.straight_line_factor',
-          z.number().positive(),
-        ),
+    let farthest: { shopId: string; point: GeoPoint; meters: number; source: string };
+    if (known) {
+      const shop = shops.find((candidate) => candidate.id === known.farthestShopId);
+      if (!shop) {
+        throw new HttpError(409, 'Cart changed, please review');
+      }
+      farthest = { shopId: shop.id, point: shop.point, meters: known.meters, source: known.source };
+    } else {
+      const provider =
+        this.distanceProvider ??
+        new StraightLineProvider(
+          await this.settings.getSetting(
+            'batch.straight_line_factor',
+            z.number().positive(),
+          ),
+        );
+      const shopDistances = await Promise.all(
+        shops.map(async (shop) => ({
+          shop,
+          distance: await provider.distance(shop.point, customerPoint),
+        })),
       );
-    const shopDistances = await Promise.all(
-      shops.map(async (shop) => ({
-        shop,
-        distance: await provider.distance(shop.point, customerPoint),
-      })),
-    );
-    const farthest = shopDistances.reduce((current, candidate) =>
-      candidate.distance.meters > current.distance.meters ? candidate : current,
-    );
+      const picked = shopDistances.reduce((current, candidate) =>
+        candidate.distance.meters > current.distance.meters ? candidate : current,
+      );
+      farthest = {
+        shopId: picked.shop.id,
+        point: picked.shop.point,
+        meters: picked.distance.meters,
+        source: picked.distance.source,
+      };
+    }
     const townCore = zones.find((zone) => zone.is_town_core);
-    const townPricing =
-      townCore !== undefined &&
-      pointInPolygon(customerPoint, townCore.polygon) &&
-      pointInPolygon(farthest.shop.point, townCore.polygon);
+    const townPricing = known
+      ? known.townPricing
+      : townCore !== undefined &&
+        pointInPolygon(customerPoint, townCore.polygon) &&
+        pointInPolygon(farthest.point, townCore.polygon);
 
     const maxDistance = hasHotFood
       ? customerZone.max_distance_food_m ?? customerZone.max_distance_on_demand_m
       : input.mode === 'window'
         ? customerZone.max_distance_window_m
         : customerZone.max_distance_on_demand_m;
-    if (farthest.distance.meters > maxDistance) {
+    if (farthest.meters > maxDistance) {
       throw new HttpError(422, 'Unable to quote this cart');
     }
 
@@ -214,7 +311,7 @@ export class QuoteService {
     const baseDeliveryFee = deliveryFeePaise(
       snapshot.pricingRules.rules,
       input.mode,
-      farthest.distance.meters,
+      farthest.meters,
       townPricing,
     );
     const extraPickupFeeBigInt =
@@ -237,45 +334,14 @@ export class QuoteService {
       extraPickupFee,
       gst,
     });
-    const expiresAt = new Date(this.nowFn() + validMinutes * 60_000);
-    const cartHash = hashCart(input);
-    const quoteRes = await this.pool.query<{ id: string }>(
-      `INSERT INTO "delivery_quotes"
-         ("customer_id", "mode", "shop_ids", "farthest_shop_id",
-          "delivery_lat", "delivery_lng", "zone_id", "distance_m",
-          "distance_source", "town_pricing", "delivery_fee_paise",
-          "extra_pickup_fee_paise", "platform_fee_paise", "gst_paise",
-          "basket_paise", "rule_version", "cart_hash", "expires_at")
-       VALUES ($1, $2, $3::uuid[], $4, $5, $6, $7, $8, $9, $10,
-               $11, $12, $13, $14, $15, $16, $17, $18)
-       RETURNING "id"`,
-      [
-        customerId,
-        input.mode,
-        shops.map((shop) => shop.id),
-        farthest.shop.id,
-        input.deliveryLat,
-        input.deliveryLng,
-        customerZone.id,
-        farthest.distance.meters,
-        farthest.distance.source,
-        townPricing,
-        deliveryFee,
-        extraPickupFee,
-        platformFee,
-        gst,
-        itemsTotal,
-        snapshot.pricingRules.version,
-        cartHash,
-        expiresAt,
-      ],
-    );
-
     return {
-      quoteId: quoteRes.rows[0]!.id,
-      expiresAt: expiresAt.toISOString(),
-      mode: input.mode,
-      distanceM: farthest.distance.meters,
+      lines: input.items.map((item, index) => ({ qty: item.qty, product: validProducts[index]! })),
+      shopIds: shops.map((shop) => shop.id),
+      hasHotFood,
+      farthestShopId: farthest.shopId,
+      zoneId: customerZone.id,
+      distanceM: farthest.meters,
+      distanceSource: farthest.source,
       townPricing,
       itemsTotalPaise: itemsTotal,
       platformFeePaise: platformFee,
@@ -283,7 +349,6 @@ export class QuoteService {
       extraPickupFeePaise: extraPickupFee,
       gstPaise: gst,
       totalPayablePaise: totals.total,
-      ruleVersion: snapshot.pricingRules.version,
     };
   }
 }
