@@ -9,6 +9,9 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerOrderRoutes } from './routes/orders.js';
+import { registerPaymentRoutes } from './routes/payments.js';
+import type { PaymentGateway } from './services/gateway.js';
+import { PaymentService } from './services/payments.js';
 import { registerQuoteRoutes } from './routes/quotes.js';
 import type { DistanceProvider } from './pricing/distance.js';
 import { DriverAuthService } from './services/driver-auth.js';
@@ -28,6 +31,7 @@ export interface BuildAppOptions {
   smsSender?: SmsSender;
   emailSender?: EmailSender;
   distanceProvider?: DistanceProvider;
+  paymentGateway?: PaymentGateway;
   nowFn?: () => number;
   registerExtraRoutes?: (
     app: FastifyInstance,
@@ -139,7 +143,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   );
 
   app.addHook('onRequest', async (request, reply) => {
-    if (request.method === 'OPTIONS' || request.url === '/health') {
+    if (request.method === 'OPTIONS' ||
+      request.url === '/health' ||
+      // Signed by the gateway; limiting it could delay payment confirmation.
+      request.url === '/webhooks/payments') {
       return;
     }
     await rateLimiter.check(request, reply);
@@ -170,6 +177,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     pool: options.pool,
     settings,
     authTokenPepper: options.authTokenPepper,
+    nowFn,
+  });
+  registerPaymentRoutes(app, {
+    pool: options.pool,
+    authTokenPepper: options.authTokenPepper,
+    service: new PaymentService(options.pool, settings, options.paymentGateway, nowFn),
     nowFn,
   });
 

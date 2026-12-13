@@ -1,0 +1,2 @@
+# Migration checksums depend on line endings, so SQL is always LF.
+*.sql text eol=lf
