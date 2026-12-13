@@ -21,6 +21,12 @@ export const DRIVER_AUTH_TESTS_SQL_PATH = path.join(
   'tests',
   'nijomart_driver_auth_tests.sql',
 );
+export const STEP2_TESTS_SQL_PATH = path.join(
+  REPO_ROOT,
+  'supabase',
+  'tests',
+  'nijomart_step2_tests.sql',
+);
 
 export interface ClosableApp {
   close(): Promise<unknown>;
