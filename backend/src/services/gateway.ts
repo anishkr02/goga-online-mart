@@ -13,6 +13,19 @@ export type GatewayStatus =
   | { status: 'pending' }
   | { status: 'captured'; gatewayPaymentId: string; amountPaise: number };
 
+export interface RefundRequest {
+  /** Our id. Sending it again must return the same refund, never pay twice. */
+  refundId: string;
+  gatewayOrderId: string;
+  gatewayPaymentId: string;
+  amountPaise: number;
+}
+
+export interface RefundResult {
+  gatewayRefundId: string;
+  status: 'completed' | 'pending' | 'failed';
+}
+
 /** Every real gateway (Cashfree first) implements this. */
 export interface PaymentGateway {
   readonly name: string;
@@ -23,6 +36,7 @@ export interface PaymentGateway {
   verifySignature(rawBody: Buffer, signature: string): boolean;
   parseEvent(rawBody: Buffer): GatewayEvent;
   fetchStatus(gatewayOrderId: string): Promise<GatewayStatus>;
+  refund(request: RefundRequest): Promise<RefundResult>;
 }
 
 const eventSchema = z.object({
@@ -37,6 +51,10 @@ const eventSchema = z.object({
 export class MockGateway implements PaymentGateway {
   readonly name = 'mock';
   readonly statuses = new Map<string, GatewayStatus>();
+
+  /** Every distinct refund this fake gateway was asked for, by our refund id. */
+  readonly refunds = new Map<string, RefundRequest>();
+  refundOutcome: RefundResult['status'] = 'completed';
 
   constructor(private readonly secret: string) {
     if (secret.length < 16) {
@@ -65,5 +83,10 @@ export class MockGateway implements PaymentGateway {
 
   async fetchStatus(gatewayOrderId: string): Promise<GatewayStatus> {
     return this.statuses.get(gatewayOrderId) ?? { status: 'pending' };
+  }
+
+  async refund(request: RefundRequest): Promise<RefundResult> {
+    this.refunds.set(request.refundId, request);
+    return { gatewayRefundId: `mockrf_${request.refundId}`, status: this.refundOutcome };
   }
 }
