@@ -10,6 +10,7 @@ import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerPaymentRoutes } from './routes/payments.js';
+import { registerShopRoutes } from './routes/shops.js';
 import type { PaymentGateway } from './services/gateway.js';
 import { PaymentService } from './services/payments.js';
 import { RefundService } from './services/refunds.js';
@@ -187,6 +188,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     refunds: new RefundService(options.pool, options.paymentGateway, nowFn),
     nowFn,
   });
+  registerShopRoutes(app, { pool: options.pool, authTokenPepper: options.authTokenPepper, nowFn });
 
   if (options.registerExtraRoutes) {
     options.registerExtraRoutes(app, {
