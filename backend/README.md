@@ -47,6 +47,31 @@ Phone verification uses `/auth/otp/request` and `/auth/otp/verify` with purpose 
 
 Password, PIN, token-expiry, reset-email, lockout, and session-duration limits are read from the database `settings` table.
 
+## Seller products and stock
+
+All routes need a signed-in user who is an **owner or manager** of a shop (staff cannot manage products). Adding, changing and stock need an **approved** shop; list, view and price preview work before approval. Money is whole paise.
+
+| Route | What it does |
+|---|---|
+| `GET /seller/categories` | categories with commission rate and the "0% at MRP" flag |
+| `GET /seller/products?limit&offset` | the shop's products, each with `commissionBp`, `commissionPaise`, `sellerReceivesPaise` and `stock` |
+| `POST /seller/products` | add a product (optional first stock `quantity`) |
+| `POST /seller/products/preview-price` | `{categoryId, pricePaise, mrpPaise?}` returns what the seller receives, saves nothing |
+| `GET`, `PATCH /seller/products/:id` | view, or change name, price, MRP, description, image, SKU, unit, switches |
+| `PUT /seller/products/:id/stock` | `{onHand, lowStockThreshold?, note?}` |
+| `GET /seller/products/:id/stock-history` | the last stock movements |
+
+Rules: price can never be above MRP; the category (so the commission rate) cannot be changed by a seller; a seller cannot set perishable or commission fields; every change is written to `audit_logs`; one SKU per shop (any letter case); `imageUrl` must start with `https://` (a link only, no upload yet).
+`commissionPaise` and `sellerReceivesPaise` are for **one unit**; an order rounds per line, so a multi-unit line can differ by a paisa.
+`onHand` is the number physically in the shop. Units held by open orders stay reserved, so `available = onHand - reserved`, and a lower number than the reserved units is refused (409).
+The screen should wait a moment after typing before calling preview (limit: 120 requests a minute per user).
+
+### OPEN questions (safest option chosen)
+- Staff stock updates: staff are blocked for now.
+- Perishables: only an admin can flag them and there is no admin API yet; the database already refuses an active perishable product.
+- Seller picks the category when adding a product, so a wrong or cheating choice (for example fashion as grocery at 0%) needs an admin check later.
+- Product photos upload and many photos per product are not built.
+
 ## Scripts
 
 - `npm run migrate` — Apply SQL migrations from `../supabase/migrations` idempotently.
