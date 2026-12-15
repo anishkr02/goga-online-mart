@@ -34,7 +34,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     ).toBe('nijomart_test');
   });
 
-  it('applies migrations 1 to 8 on a fresh DB, verifies 52 public tables, and passes all SQL test suites', async () => {
+  it('applies migrations 1 to 9 on a fresh DB, verifies 52 public tables, and passes all SQL test suites', async () => {
     db = await createScratchDatabase(false);
 
     const firstRun = await runMigrations(db.pool, MIGRATIONS_DIR);
@@ -47,6 +47,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261213_000006_payments.sql',
       '20261213_000007_refunds.sql',
       '20261213_000008_shop_review.sql',
+      '20261215_000009_product_details.sql',
     ]);
     expect(firstRun.skipped).toEqual([]);
 
@@ -62,6 +63,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261213_000006_payments.sql',
       '20261213_000007_refunds.sql',
       '20261213_000008_shop_review.sql',
+      '20261215_000009_product_details.sql',
     ]);
 
     // 45 V1 tables + email_tokens + 6 from migration 4 = 52 public domain tables (plus schema_migrations with RLS enabled)
