@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+import { CashfreeSandbox } from '../src/services/cashfree.js';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -242,5 +244,64 @@ describe('payments and unpaid cancel (real Postgres)', () => {
     expect(unknown.statusCode).toBe(404);
     const again = await app.inject({ method: 'POST', url: `/orders/${o.orderId}/pay`, headers: auth() });
     expect(again.statusCode).toBe(409);
+  });
+
+  it('keeps an open attempt when a different provider or no provider is configured', async () => {
+    const o = await placeAndStart();
+    const user = (await db.pool.query('SELECT customer_id FROM orders')).rows[0].customer_id;
+    const switched = new PaymentService(db.pool, new SettingsService(db.pool),
+      new CashfreeSandbox('test', 'placeholder', async () => { throw new Error('unexpected call'); }), () => nowMs);
+    await expect(switched.startPayment(user, o.orderId)).rejects.toMatchObject({ statusCode: 409 });
+    nowMs += 3600000;
+    const disabled = new PaymentService(db.pool, new SettingsService(db.pool), undefined, () => nowMs);
+    expect(await disabled.cancelUnpaidOrders()).toBe(0);
+    expect(await state()).toEqual({ ...waiting, refunds: 0, ledger: 0 });
+  });
+
+  it('handles a signed sandbox checkout, replay and customer refund through real routes', async () => {
+    const secret = 'sandbox-test-only';
+    const sandbox = new CashfreeSandbox('test', secret, async (url, options) => {
+      const body = JSON.parse(String(options?.body ?? '{}'));
+      if (String(url).endsWith('/payments')) return Response.json([{
+        order_id: String(url).split('/').at(-2), payment_status: 'SUCCESS', cf_payment_id: '98234',
+      }]);
+      if (String(url).includes('/refunds/')) return new Response(null, { status: 404 });
+      if (String(url).endsWith('/refunds')) return Response.json({
+        cf_payment_id: '98234', cf_refund_id: '777', order_id: String(url).split('/').at(-2),
+        refund_id: body.refund_id, refund_amount: body.refund_amount, refund_currency: 'INR', refund_status: 'SUCCESS',
+      });
+      return Response.json({ ...body, order_status: 'ACTIVE', payment_session_id: 'sandbox-session' });
+    });
+    app = db.registerApp(await buildApp({
+      pool: db.pool, corsOrigin: 'http://localhost:3000', otpPepper: 'test-otp-pepper-0123456789abcdef',
+      authTokenPepper: PEPPER, logLevel: 'silent', nowFn: () => nowMs, paymentGateway: sandbox,
+    }));
+    const o = await placeAndStart();
+    expect(o).toMatchObject({ provider: 'cashfree_sandbox', paymentSessionId: 'sandbox-session' });
+    const stamp = String(nowMs);
+    const send = (success: boolean, includeTime = true) => {
+      const raw = JSON.stringify({
+        type: success ? 'PAYMENT_SUCCESS_WEBHOOK' : 'PAYMENT_FAILED_WEBHOOK',
+        data: { order: { order_id: o.orderId, order_currency: 'INR' },
+          payment: { cf_payment_id: success ? 98234 : 123, payment_status: success ? 'SUCCESS' : 'FAILED',
+            payment_currency: 'INR', payment_amount: o.amountPaise / 100 },
+          customer_details: { customer_phone: 'private' } },
+      });
+      return app.inject({ method: 'POST', url: '/webhooks/payments', payload: raw, headers: {
+        'content-type': 'application/json', ...(includeTime ? { 'x-webhook-timestamp': stamp } : {}),
+        'x-webhook-signature': createHmac('sha256', secret).update(stamp).update(raw).digest('base64'),
+      } });
+    };
+    expect((await send(true, false)).statusCode).toBe(401);
+    expect((await send(false)).json().result).toBe('noted');
+    expect(await state()).toEqual({ ...waiting, refunds: 0, ledger: 0 });
+    expect((await send(true)).json().result).toBe('confirmed');
+    expect((await send(true)).json().result).toBe('duplicate');
+    expect(await state()).toEqual({ ...placed, refunds: 0, ledger: 1 });
+    expect(JSON.stringify((await db.pool.query('SELECT payload FROM webhook_events')).rows)).not.toContain('private');
+    const cancellation = await app.inject({ method: 'POST', url: '/orders/' + o.orderId + '/cancel', headers: auth() });
+    expect(cancellation.json().paymentStatus).toBe('refunded');
+    expect(await balance('ORDER_HOLD')).toBe(0);
+    expect(await balance('GATEWAY_CLEARING')).toBe(0);
   });
 });

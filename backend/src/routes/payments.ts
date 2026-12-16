@@ -46,11 +46,14 @@ export function registerPaymentRoutes(
       done(null, body),
     );
     scope.post('/webhooks/payments', async (request) => {
+      const timestamp = request.headers['x-webhook-timestamp'];
       const header = request.headers['x-webhook-signature'];
       return deps.service.handleWebhook(
         Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
         typeof header === 'string' ? header : undefined,
+        typeof timestamp === 'string' ? timestamp : undefined,
       );
     });
   });
 }
+

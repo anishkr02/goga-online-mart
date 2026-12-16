@@ -26,14 +26,24 @@ export interface RefundResult {
   status: 'completed' | 'pending' | 'failed';
 }
 
+export interface CheckoutRequest {
+  orderId: string;
+  amountPaise: number;
+  customerId: string;
+  customerPhone: string;
+  existingGatewayOrderId?: string;
+}
+
+export type Checkout = { gatewayOrderId: string } & (
+  | { paymentUrl: string }
+  | { provider: string; paymentSessionId: string; environment: 'sandbox' }
+);
+
 /** Every real gateway (Cashfree first) implements this. */
 export interface PaymentGateway {
   readonly name: string;
-  createOrder(input: {
-    orderId: string;
-    amountPaise: number;
-  }): Promise<{ gatewayOrderId: string; paymentUrl: string }>;
-  verifySignature(rawBody: Buffer, signature: string): boolean;
+  createOrder(input: CheckoutRequest): Promise<Checkout>;
+  verifySignature(rawBody: Buffer, signature: string, timestamp?: string): boolean;
   parseEvent(rawBody: Buffer): GatewayEvent;
   fetchStatus(gatewayOrderId: string): Promise<GatewayStatus>;
   refund(request: RefundRequest): Promise<RefundResult>;
@@ -90,3 +100,4 @@ export class MockGateway implements PaymentGateway {
     return { gatewayRefundId: `mockrf_${request.refundId}`, status: this.refundOutcome };
   }
 }
+
