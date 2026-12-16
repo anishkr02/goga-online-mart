@@ -1,3 +1,4 @@
+import { checkShopDecision } from './shop-review-policy.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
 
@@ -189,6 +190,7 @@ export class ShopService {
       );
       const shop = res.rows[0];
       if (!shop) throw new HttpError(404, 'Shop not found');
+      await checkShopDecision(client, adminId, shopId);
       if (shop.onboarding_status === decision) return toShop(shop);
       if (shop.onboarding_status !== 'pending_verification') {
         throw new HttpError(409, 'This shop is not waiting for review');

@@ -133,4 +133,40 @@ describe('shop application and approval (real Postgres)', () => {
       404,
     );
   });
+  it('keeps the Super Admin exception and blocks affiliated Operations decisions', async () => {
+    const { seller, shopId } = await applied();
+    const token = await adminSession(db.pool, PEPPER, seller.id);
+    await db.pool.query("INSERT INTO admin_permissions(user_id,admin_role) VALUES ($1,'operations')",[seller.id]);
+    const setSuper = (value: boolean) => db.pool.query('UPDATE admin_accounts SET is_super=$1',[value]);
+    const decide = (action: string) => call('POST','/admin/shops/'+shopId+'/'+action,token,{reason:'Review test'});
+    await setSuper(false);
+    expect((await decide('approve')).statusCode).toBe(403);
+    expect((await decide('reject')).statusCode).toBe(403);
+    await setSuper(true);
+    expect((await decide('approve')).statusCode).toBe(200);
+    await db.pool.query('UPDATE shops SET failure_paused_at=now()');
+    await setSuper(false);
+    expect((await decide('reopen')).statusCode).toBe(403);
+    await setSuper(true);
+    expect((await decide('reopen')).statusCode).toBe(200);
+  });
+
+  it('limits dashboard sections to authorized roles and counts pending applications', async () => {
+    const { seller } = await applied();
+    const admin = await user(true);
+    const view = (token: string) => call('GET','/admin/dashboard',token);
+    expect((await view(seller.token)).statusCode).toBe(403);
+    expect((await view(admin.token)).json()).toMatchObject({operations:{shopsPending:1},finance:{grossCapturedTodayPaise:'0'}});
+    await db.pool.query('UPDATE admin_accounts SET is_super=false');
+    await db.pool.query("INSERT INTO admin_permissions(user_id,admin_role) VALUES ($1,'support')",[admin.id]);
+    const support = (await view(admin.token)).json();
+    expect(support.openIssues).toBe(0);
+    expect(support).not.toHaveProperty('finance');
+    expect(support).not.toHaveProperty('operations');
+    await db.pool.query("UPDATE admin_permissions SET admin_role='finance'");
+    const finance = (await view(admin.token)).json();
+    expect(finance.finance.readyPayouts).toBe(0);
+    expect(finance).not.toHaveProperty('customers');
+    expect(finance).not.toHaveProperty('operations');
+  });
 });

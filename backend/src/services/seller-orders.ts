@@ -1,3 +1,4 @@
+import { checkShopDecision } from './shop-review-policy.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
 import { reserveRefund, type RefundService } from './refunds.js';
@@ -73,7 +74,7 @@ export class SellerOrders {
       );
       if (!result.rowCount) throw new HttpError(404, 'Shop order not found');
       const shop = result.rows[0].shop_id;
-      await c.query('SELECT id FROM shops WHERE id=$1 FOR UPDATE', [shop]);
+      await checkShopDecision(c, actor, shop);
       await c.query(
         `UPDATE strikes SET status='waived' WHERE subject_type='shop' AND subject_id=$1 AND ref_type='shop_order' AND ref_id=$2 AND status='active'`,
         [shop, id],
@@ -105,6 +106,7 @@ export class SellerOrders {
   }
   async reopen(actor: string, id: string) {
     return this.tx(async (c) => {
+      await checkShopDecision(c, actor, id);
       const result = await c.query(
         `UPDATE shops SET failure_paused_at=null,is_open=true WHERE id=$1
  AND failure_paused_at IS NOT NULL AND is_active AND onboarding_status='approved'`,
