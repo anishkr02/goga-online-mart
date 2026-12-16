@@ -64,6 +64,19 @@ describe('place order (real Postgres)', () => {
     return { id: res.rows[0]!.id, token };
   }
 
+  it('only returns bookable windows, including the exact cutoff minute', async () => {
+    const { token } = await user();
+    const url = '/delivery/windows';
+    expect((await app.inject({ url })).statusCode).toBe(401);
+    const list = async () => (await app.inject({ url, headers: { authorization: 'Bearer ' + token } })).json().slots;
+    nowMs = Date.parse('2026-12-16T07:00:00+05:30');
+    const slots = await list();
+    expect(slots[0]).toEqual({ slotStart: '2026-12-16T02:30:00.000Z', slotEnd: '2026-12-16T04:30:00.000Z' });
+    expect(Date.parse(slots.at(-1).slotStart)).toBeLessThanOrEqual(nowMs + 2 * 86400000);
+    nowMs++;
+    expect((await list())[0].slotStart).toBe(slots[1].slotStart);
+  });
+
   async function shop() {
     const seller = await user();
     const res = await db.pool.query<{ id: string }>(

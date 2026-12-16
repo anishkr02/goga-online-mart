@@ -13,7 +13,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "migrate": "tsx src/db/migrate-cli.ts",
     "test": "vitest run",
-    "openapi": "node --import tsx openapi/generate.ts"
+    "openapi": "node --import tsx openapi/generate.ts",
+    "seed:demo": "node --import tsx src/db/seed-demo.ts",
+    "mock:pay": "node --import tsx src/db/mock-pay.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",

@@ -1,6 +1,8 @@
 # NijoMart API for frontend developers
 
-The backend exposes 71 operations at the Stage 4F checkpoint. Use [the backend setup guide](README.md) for PostgreSQL, environment variables and migrations. Use the same Git revision for the backend and generated client.
+The backend exposes 73 operations at the Stage 4G checkpoint. Use [the backend setup guide](README.md) for PostgreSQL, environment variables and migrations. Use the same Git revision for the backend and generated client.
+
+Run `npm run api:sync` at the repository root after changing operations. Commit the regenerated web types and route list. The [local web bridge](../CONNECTED.md) omits payment webhooks and removes login tokens from browser responses.
 
 ## Generate without a database
 

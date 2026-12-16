@@ -10,17 +10,17 @@ NijoMart connects households in Gogamukh, Dhemaji, Assam with neighbourhood shop
 
 For example, if a stationery shop declines its items while a grocer accepts, the backend releases the stationery stock and refunds those items. The grocery order stays open. If every shop declines, the customer gets the remaining balance back, including fees.
 
-> **Development snapshot · 16 December 2026**  
-> 53 application tables · 10 migrations · 124 backend tests in 18 suites. These are checkpoint counts. External services were simulated. Customer catalogue APIs are next.
+> **Development snapshot · 17 December 2026**  
+> Stage 4G · 11 migrations · 158 backend tests in 21 suites. [Run the connected local demo](CONNECTED.md). External services were simulated.
 
 ## Who builds what
 
 | Experience | Owner | Current scope |
 |---|---|---|
-| Customer web | Bishnu | Shopping screens and pin selection. Checkout APIs exist. Catalogue integration is next. |
+| Customer web | Bishnu | Local catalogue, cart, delivery windows, checkout and payment status. |
 | Seller web | Avinay | Shop setup, products, inventory and order handling |
 | Driver mobile | Anish | Authentication APIs exist. Expo app and dispatch are planned. |
-| Admin web | Anish | Shop review, failure exemptions and reopening APIs exist. Broader operations are planned. |
+| Admin web | Anish | Local authenticator login, dashboard and shop review. |
 | Shared backend | Anish | Authentication, pricing, orders, payments, refunds and database |
 
 ## How it fits together
@@ -29,10 +29,11 @@ The target design gives each client the same API. Solid lines show backend conne
 
 ```mermaid
 flowchart TD
-  C[Customer web] -.-> API[Fastify API]
-  S[Seller web] -.-> API
+  C[Customer web] --> B[Next.js local bridge]
+  S[Seller web] --> B
   D[Driver app] -.-> API
-  A[Admin web] -.-> API
+  A[Admin web] --> B
+  B --> API[Fastify API]
   API --> Services[TypeScript services]
   Services --> DB[(PostgreSQL)]
   Services -.-> Maps[Google Routes]

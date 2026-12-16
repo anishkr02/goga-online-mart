@@ -59,6 +59,7 @@ function route(
   const [method, path] = key.split(' ') as [string, string];
   operations.push({ method, path, summary, access, response, ...options });
 }
+route('post /auth/logout', 'Revoke this device session', device, obj({ revoked: bool }));
 const ok = obj({ ok: z.literal(true) });
 const session = { token: str, expiresAt: time };
 const login = obj({ ...session, user: obj({ id, phone: str, fullName: nullable }) });
@@ -220,6 +221,10 @@ const mode = z.enum(['on_demand', 'window']);
 const orderState = z.enum(['pending_payment', 'placed', 'completed', 'cancelled']);
 const paymentState = z.enum(['unpaid', 'paid', 'failed', 'partially_refunded', 'refunded']);
 const demoId = '11111111-1111-4111-8111-111111111111';
+route('get /delivery/windows', 'List currently bookable India delivery windows', device,
+  obj({ slots: list(obj({ slotStart: time, slotEnd: time })) }),
+  { note: 'Submit both timestamps unchanged. Order placement checks the cutoff again.',
+    output: { slots: [{ slotStart: '2026-12-17T02:30:00Z', slotEnd: '2026-12-17T04:30:00Z' }] } });
 const state = { orderId: id, status: orderState, paymentStatus: paymentState };
 route(
   'post /quotes',
@@ -280,7 +285,7 @@ route(
     obj({ ...checkout, provider: str, paymentSessionId: str, environment: z.literal('sandbox') }),
     obj({ ...checkout, paymentUrl: str }),
   ]),
-  { errors: [503] },
+  { errors: [422, 503] },
 );
 route('get /orders/{id}/payment', 'Check your order payment status', device, obj(state));
 route(

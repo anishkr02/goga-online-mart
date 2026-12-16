@@ -48,6 +48,15 @@ export function registerAuthRoutes(
     return reply.code(200).send(result);
   });
 
+  app.post('/auth/logout', { preHandler: [requireAuth] }, async (request) => {
+    const { sessionId, tokenHash } = request.auth!;
+    await deps.pool.query(
+      'UPDATE device_sessions SET revoked_at=now() WHERE id=$1 AND refresh_hash=$2 AND revoked_at IS NULL',
+      [sessionId, tokenHash],
+    );
+    return { revoked: true };
+  });
+
   app.get('/auth/me', { preHandler: [requireAuth] }, async (request, reply) => {
     const auth = request.auth!;
     return reply.code(200).send({
