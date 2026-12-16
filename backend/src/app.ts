@@ -1,3 +1,5 @@
+import { registerSellerOrders } from './routes/seller-orders.js';
+import { SellerOrders } from './services/seller-orders.js';
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
@@ -138,18 +140,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     options.authTokenPepper,
     nowFn,
   );
-  const rateLimiter = new RateLimiter(
-    options.pool,
-    settings,
-    options.authTokenPepper,
-    nowFn,
-  );
+  const rateLimiter = new RateLimiter(options.pool, settings, options.authTokenPepper, nowFn);
 
   app.addHook('onRequest', async (request, reply) => {
-    if (request.method === 'OPTIONS' ||
+    if (
+      request.method === 'OPTIONS' ||
       request.url === '/health' ||
       // Signed by the gateway; limiting it could delay payment confirmation.
-      request.url === '/webhooks/payments') {
+      request.url === '/webhooks/payments'
+    ) {
       return;
     }
     await rateLimiter.check(request, reply);
@@ -189,6 +188,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     refunds: new RefundService(options.pool, options.paymentGateway, nowFn),
     nowFn,
   });
+  registerSellerOrders(
+    app,
+    options.pool,
+    options.authTokenPepper,
+    nowFn,
+    new SellerOrders(
+      options.pool,
+      settings,
+      new RefundService(options.pool, options.paymentGateway, nowFn),
+      nowFn,
+    ),
+  );
   registerShopRoutes(app, { pool: options.pool, authTokenPepper: options.authTokenPepper, nowFn });
   registerProductRoutes(app, {
     pool: options.pool,

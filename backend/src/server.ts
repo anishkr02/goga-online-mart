@@ -1,3 +1,4 @@
+import { SellerOrders } from './services/seller-orders.js';
 import { buildApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createPool } from './db/pool.js';
@@ -29,6 +30,7 @@ async function main(): Promise<void> {
 
   const payments = new PaymentService(pool, new SettingsService(pool), paymentGateway);
   const refunds = new RefundService(pool, paymentGateway);
+  const sellers = new SellerOrders(pool, new SettingsService(pool), refunds);
   let sweeping = false;
   const sweep = setInterval(() => {
     if (sweeping) return;
@@ -36,6 +38,7 @@ async function main(): Promise<void> {
     payments
       .cancelUnpaidOrders()
       .then(() => refunds.processRefunds())
+      .then(() => sellers.sweep())
       .catch((err) => app.log.error({ err }, 'Payment sweep failed'))
       .finally(() => {
         sweeping = false;

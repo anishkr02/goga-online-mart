@@ -149,7 +149,7 @@ export class ShopService {
          "opening_time" = COALESCE($5::time, "opening_time"),
          "closing_time" = COALESCE($6::time, "closing_time")
        WHERE "id" = $1
-         AND ($2 IS NOT TRUE OR ("onboarding_status" = 'approved' AND "is_active"))`,
+         AND ($2 IS NOT TRUE OR ("onboarding_status" = 'approved' AND "is_active" AND failure_paused_at IS NULL))`,
       [
         shop.id,
         changes.isOpen ?? null,

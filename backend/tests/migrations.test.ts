@@ -34,7 +34,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     ).toBe('nijomart_test');
   });
 
-  it('applies migrations 1 to 9 on a fresh DB, verifies 52 public tables, and passes all SQL test suites', async () => {
+  it('applies migrations 1 to 10 on a fresh DB, verifies 53 public tables, and passes all SQL test suites', async () => {
     db = await createScratchDatabase(false);
 
     const firstRun = await runMigrations(db.pool, MIGRATIONS_DIR);
@@ -48,6 +48,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261213_000007_refunds.sql',
       '20261213_000008_shop_review.sql',
       '20261215_000009_product_details.sql',
+      '20261215_000010_seller_orders.sql',
     ]);
     expect(firstRun.skipped).toEqual([]);
 
@@ -64,15 +65,16 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261213_000007_refunds.sql',
       '20261213_000008_shop_review.sql',
       '20261215_000009_product_details.sql',
+      '20261215_000010_seller_orders.sql',
     ]);
 
-    // 45 V1 tables + email_tokens + 6 from migration 4 = 52 public domain tables (plus schema_migrations with RLS enabled)
+    // 45 V1 tables + email_tokens + 6 from migration 4 + shop_fines = 53 public domain tables (plus schema_migrations with RLS enabled)
     const tableCountRes = await db.pool.query<{ cnt: number }>(
       `SELECT count(*)::int AS "cnt"
        FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`,
     );
-    expect(tableCountRes.rows[0]?.cnt).toBe(52);
+    expect(tableCountRes.rows[0]?.cnt).toBe(53);
 
     // Run V1 fee reference & schema self-tests
     const feeTestSql = await fs.readFile(FEE_TESTS_SQL_PATH, 'utf8');
@@ -130,3 +132,4 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     expect(sessRes.rows[0]?.pin_locked_until).not.toBeNull();
   });
 });
+
