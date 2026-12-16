@@ -12,6 +12,7 @@ import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerPaymentRoutes } from './routes/payments.js';
+import { registerCatalogueRoutes } from './routes/catalogue.js';
 import { registerProductRoutes } from './routes/products.js';
 import { registerShopRoutes } from './routes/shops.js';
 import type { PaymentGateway } from './services/gateway.js';
@@ -207,6 +208,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ),
   );
   registerShopRoutes(app, { pool: options.pool, authTokenPepper: options.authTokenPepper, nowFn });
+  registerCatalogueRoutes(app, { pool: options.pool, settings });
   registerProductRoutes(app, {
     pool: options.pool,
     authTokenPepper: options.authTokenPepper,
