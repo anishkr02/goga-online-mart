@@ -17,7 +17,7 @@
 | 09 | 3, 3B | Payments and refunds | Sandbox adapter tested with simulated responses. Verify sandbox checkout, callbacks and partial refunds. |
 | 10 | 4 | Customer catalogue | [Catalogue APIs](../backend/CATALOGUE.md) implemented. Validate with customer web and pilot data. |
 | 11 | 4 | Admin operations | [Admin access](../backend/ADMIN_ACCESS.md) and [operational APIs](../backend/ADMIN_OPERATIONS.md) implemented. Driver verification, claims execution and settlement remain separate. |
-| 12 | 4 | OpenAPI | Publish machine-readable contracts alongside the current Markdown reference. |
+| 12 | 4 | OpenAPI | [OpenAPI 3.1, local Swagger UI and TypeScript client generation](../backend/OPENAPI.md) implemented. |
 | 13 | 4 | Web integration | Exercise customer, seller and admin flows against the same API. |
 | 14 | 5 | Driver client | Build Expo availability, offers, pickup and delivery screens. |
 | 15 | 5, 6 | Dispatch and batching | Test competing acceptances, timers, capacity and detours. |
@@ -27,7 +27,7 @@
 
 ## Next milestone
 
-Publish the OpenAPI contract for the shared backend. Document the separate admin bearer and customer device sessions, role-specific response fields and error cases. Check the contract against the API tests before integrating the clients.
+Connect customer, seller and admin clients to the shared backend. Start with the public catalogue, test a multi-shop quote and confirm that device and admin sessions stay separate.
 
 ## Release checks
 

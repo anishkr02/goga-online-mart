@@ -73,3 +73,5 @@ export function registerShopRoutes(
     return service.review(request.auth!.userId, id, 'rejected', reason);
   });
 }
+
+export { applicationSchema, changesSchema, listSchema, rejectSchema };

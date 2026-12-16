@@ -121,3 +121,5 @@ export function registerDriverRoutes(
     );
   });
 }
+
+export { registerBodySchema, passwordLoginBodySchema, pinLoginBodySchema, setPinBodySchema, tokenBodySchema, resetPasswordBodySchema };

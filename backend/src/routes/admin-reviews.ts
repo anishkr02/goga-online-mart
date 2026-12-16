@@ -184,3 +184,5 @@ export function registerReviews(
     );
   });
 }
+
+export { reason, issue };

@@ -161,3 +161,5 @@ export function registerReporting(
     return payout;
   });
 }
+
+export { editable, change };

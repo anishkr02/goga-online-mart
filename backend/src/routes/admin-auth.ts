@@ -74,3 +74,5 @@ export function registerAdminAuth(
     return service.update(req.auth!, z.object({ id }).parse(req.params).id, b.enabled, b.roles);
   });
 }
+
+export { credentials, token, code, password, email, delegated };

@@ -46,6 +46,7 @@ export interface BuildAppOptions {
   googleRoutesApiKey?: string;
   paymentGateway?: PaymentGateway;
   nowFn?: () => number;
+  registerDocumentation?: (app: FastifyInstance) => void;
   registerExtraRoutes?: (
     app: FastifyInstance,
     deps: {
@@ -129,6 +130,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     credentials: true,
   });
 
+  options.registerDocumentation?.(app);
+
   // 3. Services & per-user rate limiter.
   const settings = new SettingsService(options.pool, nowFn);
   const smsSender = options.smsSender ?? new ConsoleMockSmsSender(true);
@@ -154,6 +157,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   app.addHook('onRequest', async (request, reply) => {
     if (
       request.method === 'OPTIONS' ||
+      (options.registerDocumentation && request.routeOptions.url?.startsWith('/docs')) ||
       request.url === '/health' ||
       // Signed by the gateway; limiting it could delay payment confirmation.
       request.url === '/webhooks/payments'

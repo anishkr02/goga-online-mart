@@ -1,6 +1,6 @@
 # NijoMart backend
 
-[Home](../README.md) · [API contracts](../docs/API_REFERENCE.md) · [Architecture](../docs/ARCHITECTURE.md) · [Schema](../docs/DATA_MODEL.md)
+[Home](../README.md) · [OpenAPI and Swagger UI](OPENAPI.md) · [API reference](../docs/API_REFERENCE.md) · [Architecture](../docs/ARCHITECTURE.md) · [Schema](../docs/DATA_MODEL.md)
 
 Node.js 20+, TypeScript, Fastify, PostgreSQL 15+, Zod and Vitest. Use a separate terminal for the Next.js client. Run these PowerShell commands from a checkout of the project.
 

@@ -102,3 +102,5 @@ export function registerCatalogueRoutes(
     service.previewCart(previewBody.parse(request.body).items),
   );
 }
+
+export { shopsQuery, productsQuery, pinQuery, previewBody };
