@@ -1,3 +1,4 @@
+import { adminGuard } from '../middleware/admin.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -10,7 +11,7 @@ export function registerSellerOrders(
   now: () => number,
   service: SellerOrders,
 ) {
-  const guard = (role: 'admin' | 'customer') => ({
+  const guard = (role: 'customer') => ({
     preHandler: [createRequireRole(pool, pepper, [role], now)],
   });
   const params = z.object({ id: z.string().uuid() });
@@ -24,11 +25,11 @@ export function registerSellerOrders(
       return service.change(req.auth!.userId, id, action, reason);
     });
   }
-  app.post('/admin/shops/:id/reopen', guard('admin'), async (req) =>
+  app.post('/admin/shops/:id/reopen', { preHandler: [adminGuard(pool, pepper, now, ['operations'])] }, async (req) =>
     service.reopen(req.auth!.userId, params.parse(req.params).id),
   );
 
-  app.post('/admin/shop-orders/:id/exempt', guard('admin'), async (req) =>
+  app.post('/admin/shop-orders/:id/exempt', { preHandler: [adminGuard(pool, pepper, now, [], true)] }, async (req) =>
     service.exempt(req.auth!.userId, params.parse(req.params).id, rejection.parse(req.body).reason),
   );
   app.post('/seller/orders/:id/explain', guard('customer'), async (req) =>

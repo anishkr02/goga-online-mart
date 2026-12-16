@@ -1,3 +1,4 @@
+import { adminSession } from './helpers/admin.js';
 import { SellerOrders } from '../src/services/seller-orders.js';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -272,7 +273,7 @@ describe('seller order lifecycle (real Postgres)', () => {
     const reopen = () =>
       app.inject({ method: 'POST', url: '/admin/shops/' + o.shopId + '/reopen', headers: auth() });
     expect((await reopen()).statusCode).toBe(403);
-    await db.pool.query('UPDATE users SET is_admin=true');
+    token = await adminSession(db.pool, PEPPER, (await one('SELECT customer_id FROM orders')).customer_id, nowMs);
     expect((await reopen()).statusCode).toBe(200);
     expect((await one('select is_open from shops')).is_open).toBe(true);
   });
@@ -321,7 +322,7 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await post('/seller/orders/' + o.id + '/explain')).statusCode).toBe(200);
     const url = '/admin/shop-orders/' + o.id + '/exempt';
     expect((await post(url)).statusCode).toBe(403);
-    await db.pool.query('UPDATE users SET is_admin=true');
+    token = await adminSession(db.pool, PEPPER, (await one('SELECT customer_id FROM orders')).customer_id, nowMs);
     expect((await post(url)).statusCode).toBe(200);
     expect((await one('select status from shop_fines')).status).toBe('waived');
     expect((await one('select strikes_count from shops')).strikes_count).toBe(2);
@@ -329,7 +330,7 @@ describe('seller order lifecycle (real Postgres)', () => {
   });
   it('excludes an admin-confirmed outage before a timeout', async () => {
     const o = await prepare();
-    await db.pool.query('UPDATE users SET is_admin=true');
+    token = await adminSession(db.pool, PEPPER, (await one('SELECT customer_id FROM orders')).customer_id, nowMs);
     expect(
       (
         await app.inject({

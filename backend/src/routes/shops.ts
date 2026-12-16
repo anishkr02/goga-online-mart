@@ -1,3 +1,4 @@
+import { adminGuard } from '../middleware/admin.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -38,7 +39,7 @@ export function registerShopRoutes(
   app: FastifyInstance,
   deps: { pool: Pool; authTokenPepper: string; nowFn: () => number },
 ): void {
-  const guard = (role: 'customer' | 'admin') => ({
+  const guard = (role: 'customer') => ({
     preHandler: [createRequireRole(deps.pool, deps.authTokenPepper, [role], deps.nowFn)],
   });
   const service = new ShopService(deps.pool);
@@ -57,16 +58,16 @@ export function registerShopRoutes(
     service.updateOwn(request.auth!.userId, changesSchema.parse(request.body)),
   );
 
-  app.get('/admin/shops', guard('admin'), async (request) =>
+  app.get('/admin/shops', { preHandler: [adminGuard(deps.pool, deps.authTokenPepper, deps.nowFn, ['operations'])] }, async (request) =>
     service.listForAdmin(listSchema.parse(request.query).status),
   );
 
-  app.post('/admin/shops/:id/approve', guard('admin'), async (request) => {
+  app.post('/admin/shops/:id/approve', { preHandler: [adminGuard(deps.pool, deps.authTokenPepper, deps.nowFn, ['operations'])] }, async (request) => {
     const { id } = idSchema.parse(request.params);
     return service.review(request.auth!.userId, id, 'approved', null);
   });
 
-  app.post('/admin/shops/:id/reject', guard('admin'), async (request) => {
+  app.post('/admin/shops/:id/reject', { preHandler: [adminGuard(deps.pool, deps.authTokenPepper, deps.nowFn, ['operations'])] }, async (request) => {
     const { id } = idSchema.parse(request.params);
     const { reason } = rejectSchema.parse(request.body);
     return service.review(request.auth!.userId, id, 'rejected', reason);

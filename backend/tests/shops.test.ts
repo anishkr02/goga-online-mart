@@ -1,3 +1,4 @@
+import { adminSession } from './helpers/admin.js';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -41,7 +42,7 @@ describe('shop application and approval (real Postgres)', () => {
        VALUES ($1, $2, $3, now() + interval '1 day')`,
       [res.rows[0]!.id, phone, hmacSha256Hex(PEPPER, token)],
     );
-    return { id: res.rows[0]!.id, phone, token };
+    return { id: res.rows[0]!.id, phone, token: isAdmin ? await adminSession(db.pool, PEPPER, res.rows[0]!.id) : token };
   }
 
   function call(method: 'GET' | 'POST' | 'PATCH', url: string, token: string, payload?: object) {

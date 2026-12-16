@@ -14,6 +14,7 @@ async function main(): Promise<void> {
   const paymentGateway = configuredGateway(env);
 
   const app = await buildApp({
+    adminTotpKey: env.ADMIN_TOTP_KEY,
     googleRoutesApiKey: env.GOOGLE_ROUTES_API_KEY,
     paymentGateway,
     pool,

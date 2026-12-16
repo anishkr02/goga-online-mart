@@ -1,3 +1,4 @@
+import { registerAdminAuth } from './routes/admin-auth.js';
 import { registerSellerOrders } from './routes/seller-orders.js';
 import { SellerOrders } from './services/seller-orders.js';
 import cors from '@fastify/cors';
@@ -38,6 +39,7 @@ export interface BuildAppOptions {
   smsSender?: SmsSender;
   emailSender?: EmailSender;
   distanceProvider?: DistanceProvider;
+  adminTotpKey?: string;
   googleRoutesApiKey?: string;
   paymentGateway?: PaymentGateway;
   nowFn?: () => number;
@@ -119,6 +121,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   await app.register(cors, {
+    methods: ["GET","HEAD","POST","PUT","PATCH","DELETE"],
     origin: origins.length === 1 ? origins[0] : origins,
     credentials: true,
   });
@@ -158,6 +161,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   // 4. Routes.
+  registerAdminAuth(app, options.pool, options.authTokenPepper, options.adminTotpKey, nowFn);
   registerHealthRoutes(app, options.pool);
   registerAuthRoutes(app, {
     pool: options.pool,
