@@ -1,3 +1,4 @@
+import { windowRules, windowsOn } from './windows.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
 import {
@@ -108,7 +109,7 @@ export class OrderService {
   async placeOrder(customerId: string, idempotencyKey: string, input: PlaceOrderInput) {
     // Read settings before the transaction so it never needs a second connection.
     const snapshot = await this.settings.getSnapshot();
-    const slotMaxMinutes = await this.settings.getPositiveIntSetting('orders.slot_max_minutes');
+    const windows = await windowRules(this.settings);
     const slotMaxDays = await this.settings.getPositiveIntSetting('orders.slot_max_days_ahead');
 
     const client = await this.pool.connect();
@@ -120,7 +121,7 @@ export class OrderService {
         idempotencyKey,
         input,
         snapshot,
-        { maxMinutes: slotMaxMinutes, maxDays: slotMaxDays },
+        { ...windows, maxDays: slotMaxDays },
       );
       await client.query('COMMIT');
       return result;
@@ -141,7 +142,7 @@ export class OrderService {
     idempotencyKey: string,
     input: PlaceOrderInput,
     snapshot: PricingSnapshot,
-    slotRules: { maxMinutes: number; maxDays: number },
+    slotRules: Awaited<ReturnType<typeof windowRules>> & { maxDays: number },
   ) {
     // Locking the quote makes a double tap wait for the first request.
     const quoteRes = await client.query<QuoteRow>(
@@ -325,7 +326,7 @@ export class OrderService {
   private checkSlot(
     mode: CreateQuoteInput['mode'],
     input: PlaceOrderInput,
-    rules: { maxMinutes: number; maxDays: number },
+    rules: Awaited<ReturnType<typeof windowRules>> & { maxDays: number },
   ): { start: Date | null; end: Date | null } {
     if (mode === 'on_demand') return { start: null, end: null };
     const start = new Date(input.slotStart ?? '');
@@ -334,7 +335,8 @@ export class OrderService {
     if (
       !(length > 0) ||
       length > rules.maxMinutes * 60_000 ||
-      start.getTime() <= this.nowFn() ||
+      start.getTime() < this.nowFn() + rules.cutoff * 60000 ||
+      !windowsOn(start, rules).some((w) => +w.start === +start && +w.end === +end) ||
       start.getTime() > this.nowFn() + rules.maxDays * 86_400_000
     ) {
       throw new HttpError(422, 'Choose a valid delivery slot');

@@ -64,37 +64,16 @@ export class RefundService {
            "cancel_reason" = 'customer_cancel' WHERE "id" = $1`,
         [orderId, new Date(this.nowFn())],
       );
-      await client.query(`UPDATE "shop_orders" SET "status" = 'cancelled' WHERE "order_id" = $1`, [
-        orderId,
-      ]);
+      await client.query(
+        `UPDATE "shop_orders" SET "status" = 'cancelled' WHERE "order_id" = $1 AND status<>'rejected'`,
+        [orderId],
+      );
       await client.query(`UPDATE "deliveries" SET "status" = 'cancelled' WHERE "order_id" = $1`, [
         orderId,
       ]);
       await releaseOrderStock(client, orderId);
 
-      const paid = await client.query<{ id: string; amount_paise: string }>(
-        `SELECT p."id", p."amount_paise" FROM "payments" p
-         WHERE p."order_id" = $1 AND p."status" = 'captured'
-           AND NOT EXISTS (SELECT 1 FROM "refunds" r WHERE r."payment_id" = p."id")`,
-        [orderId],
-      );
-      for (const payment of paid.rows) {
-        const amountPaise = Number(payment.amount_paise);
-        await client.query(
-          `INSERT INTO "refunds"
-             ("order_id", "payment_id", "amount_paise", "reason", "requested_by")
-           VALUES ($1, $2, $3, 'customer_cancel', $4)`,
-          [orderId, payment.id, amountPaise, customerId],
-        );
-        await postLedger(client, {
-          kind: 'order_cancelled',
-          orderId,
-          key: `cancel:${payment.id}`,
-          debit: 'ORDER_HOLD',
-          credit: 'CUSTOMER_REFUND_PAYABLE',
-          amountPaise,
-        });
-      }
+      await reserveRefund(client, orderId, customerId);
     });
 
     // Try to send the money now. The background sweep retries if this fails.
@@ -156,7 +135,7 @@ export class RefundService {
       `SELECT r."id", r."order_id", r."payment_id", r."amount_paise",
               p."gateway_order_id", p."gateway_payment_id"
        FROM "refunds" r JOIN "payments" p ON p."id" = r."payment_id"
-       WHERE r."status" IN ('requested','processing') AND r."reason" IN ('customer_cancel','other')
+       WHERE r."status" IN ('requested','processing') AND r."reason" IN ('customer_cancel','other','shop_rejected')
          AND p."gateway" = $1 AND ($2::uuid IS NULL OR r."order_id" = $2::uuid)
        ORDER BY r."updated_at" LIMIT 100`,
       [gateway.name, orderId ?? null],
@@ -208,9 +187,17 @@ export class RefundService {
         credit: 'GATEWAY_CLEARING',
         amountPaise,
       });
-      await client.query(`UPDATE "payments" SET "status" = 'refunded' WHERE "id" = $1`, [
-        refund.payment_id,
-      ]);
+      await client.query(
+        `UPDATE payments SET status='refunded' WHERE id=$1 AND amount_paise=
+        (SELECT sum(amount_paise) FROM refunds WHERE payment_id=$1 AND status='completed')`,
+        [refund.payment_id],
+      );
+      await client.query(
+        `UPDATE orders SET payment_status='partially_refunded'
+        WHERE id=$1 AND status='placed' AND EXISTS (
+          SELECT 1 FROM refunds WHERE id=$2 AND reason='shop_rejected')`,
+        [refund.order_id, refund.id],
+      );
       // An extra payment refunded on a live order leaves that order "paid".
       if (orderRes.rows[0]!.status === 'cancelled') {
         await client.query(
@@ -220,6 +207,50 @@ export class RefundService {
           [refund.order_id],
         );
       }
+    });
+  }
+}
+
+// Caller holds the parent order lock. Count queued refunds too, including
+// failed attempts that still represent a liability in the ledger.
+export async function reserveRefund(
+  client: PoolClient,
+  orderId: string,
+  actor: string | null,
+  shop?: { id: string; amount?: number },
+) {
+  const paid = await client.query<{ id: string; remaining: string }>(
+    `
+ SELECT p.id,p.amount_paise-coalesce((select sum(amount_paise) from refunds where payment_id=p.id),0) remaining
+ FROM payments p WHERE p.order_id=$1 AND p.status='captured'
+ AND NOT EXISTS(SELECT 1 FROM refunds WHERE payment_id=p.id AND reason IN ('other','customer_cancel'))
+ FOR UPDATE`,
+    [orderId],
+  );
+  if (shop && paid.rowCount !== 1) throw new Error('Expected one primary capture');
+  for (const payment of paid.rows) {
+    const amountPaise = shop?.amount ?? Number(payment.remaining);
+    if (amountPaise <= 0 || amountPaise > Number(payment.remaining))
+      throw new Error('Invalid refund balance');
+    await client.query(
+      `INSERT INTO refunds(order_id,payment_id,amount_paise,reason,requested_by,shop_order_id)
+ VALUES($1,$2,$3,$4,$5,$6)`,
+      [
+        orderId,
+        payment.id,
+        amountPaise,
+        shop ? 'shop_rejected' : 'customer_cancel',
+        actor,
+        shop?.id ?? null,
+      ],
+    );
+    await postLedger(client, {
+      kind: 'order_cancelled',
+      orderId,
+      key: shop ? 'reject:' + shop.id : 'cancel:' + payment.id,
+      debit: 'ORDER_HOLD',
+      credit: 'CUSTOMER_REFUND_PAYABLE',
+      amountPaise,
     });
   }
 }

@@ -35,8 +35,12 @@ const envSchema = z.object({
   AUTH_TOKEN_PEPPER: z
     .string()
     .min(16, 'AUTH_TOKEN_PEPPER must be at least 16 characters'),
+  GOOGLE_ROUTES_API_KEY: z.string().trim().optional(),
   SMS_PROVIDER: z.enum(['mock']).default('mock'),
-  // Empty = payments off. There is deliberately no default secret.
+  PAYMENT_PROVIDER: z.enum(['', 'mock', 'off', 'cashfree_sandbox']).default(''),
+  CASHFREE_CLIENT_ID: z.string().trim().optional(),
+  CASHFREE_CLIENT_SECRET: z.string().trim().optional(),
+  // Used only for the local mock.
   PAYMENT_WEBHOOK_SECRET: z.preprocess(
     (val) => (val === '' ? undefined : val),
     z.string().min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 characters').optional(),
@@ -59,3 +63,4 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   }
   return parsed.data;
 }
+

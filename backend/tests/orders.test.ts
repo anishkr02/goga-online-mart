@@ -8,7 +8,15 @@ const PEPPER = 'test-auth-pepper-0123456789abcdef';
 const POINT = { lat: 27.5, lng: 94.5 };
 const POLYGON = JSON.stringify({
   type: 'Polygon',
-  coordinates: [[[94, 27], [95, 27], [95, 28], [94, 28], [94, 27]]],
+  coordinates: [
+    [
+      [94, 27],
+      [95, 27],
+      [95, 28],
+      [94, 28],
+      [94, 27],
+    ],
+  ],
 });
 
 describe('place order (real Postgres)', () => {
@@ -268,6 +276,7 @@ describe('place order (real Postgres)', () => {
   });
 
   it('needs a valid slot for window delivery and skips stock when tracking is off', async () => {
+    nowMs = new Date(new Date(nowMs).toISOString().slice(0, 10) + 'T01:30:00Z').getTime();
     const customer = await user();
     const p = await product((await shop()).id, { stock: 0 });
     await db.pool.query('UPDATE products SET track_stock = false WHERE id = $1', [p]);
@@ -277,11 +286,40 @@ describe('place order (real Postgres)', () => {
       slotStart: new Date(nowMs + fromH * 3_600_000).toISOString(),
       slotEnd: new Date(nowMs + toH * 3_600_000).toISOString(),
     });
-    for (const extra of [{}, slot(-1, 1), slot(1, 4), slot(49, 50), slot(3, 2)]) {
+    for (const extra of [{}, slot(-1, 1), slot(1, 4), slot(2, 3), slot(49, 50), slot(3, 2)]) {
       expect((await order(customer.token, q.quoteId, items, { extra })).statusCode).toBe(422);
     }
     const ok = await order(customer.token, q.quoteId, items, { extra: slot(1, 3) });
     expect(ok.statusCode).toBe(201);
     expect(await count('inventory_movements')).toBe(0);
+  });
+
+  it('accepts all five configured IST windows and enforces the cutoff', async () => {
+    nowMs = Date.parse('2027-01-02T06:30:00+05:30');
+    const customer = await user();
+    const productId = await product((await shop()).id, { stock: 10 });
+    const items = [{ productId, qty: 1 }];
+    for (const [start, end] of [
+      ['08:00', '10:00'],
+      ['10:00', '12:00'],
+      ['12:00', '15:30'],
+      ['15:30', '18:00'],
+      ['18:00', '20:00'],
+    ] as const) {
+      const q = await quote(customer.token, items, 'window');
+      const extra = {
+        slotStart: '2027-01-02T' + start + ':00+05:30',
+        slotEnd: '2027-01-02T' + end + ':00+05:30',
+      };
+      expect(
+        (await order(customer.token, q.quoteId, items, { extra, key: q.quoteId })).statusCode,
+      ).toBe(201);
+    }
+    nowMs += 31 * 60000;
+    const q = await quote(customer.token, items, 'window');
+    const extra = { slotStart: '2027-01-02T08:00:00+05:30', slotEnd: '2027-01-02T10:00:00+05:30' };
+    expect(
+      (await order(customer.token, q.quoteId, items, { extra, key: q.quoteId })).statusCode,
+    ).toBe(422);
   });
 });

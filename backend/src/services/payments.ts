@@ -73,7 +73,21 @@ export class PaymentService {
       }
 
       const amountPaise = Number(order.total_payable_paise);
-      const created = await gateway.createOrder({ orderId, amountPaise });
+      const existing = (await client.query<{ gateway: string; gateway_order_id: string }>(
+        "SELECT gateway, gateway_order_id FROM payments WHERE order_id=$1 AND status='created'",
+        [orderId],
+      )).rows[0];
+      if (existing && existing.gateway !== gateway.name) {
+        throw new HttpError(409, 'An earlier payment is still open');
+      }
+      const customer = await client.query<{ phone: string }>('SELECT phone FROM users WHERE id=$1', [customerId]);
+      const created = await gateway.createOrder({
+        orderId, amountPaise, customerId, customerPhone: customer.rows[0]!.phone,
+        existingGatewayOrderId: existing?.gateway_order_id,
+      });
+      if (existing && created.gatewayOrderId !== existing.gateway_order_id) {
+        throw new HttpError(409, 'Payment reference changed');
+      }
       await client.query(
         `INSERT INTO "payments" ("order_id", "gateway", "gateway_order_id", "amount_paise")
          VALUES ($1, $2, $3, $4)
@@ -104,14 +118,16 @@ export class PaymentService {
   /** Ask the gateway about an order's open payment and apply a capture if found. */
   private async poll(orderId: string): Promise<void> {
     const gateway = this.gateway;
-    if (!gateway) return;
-    const res = await this.pool.query<{ gateway_order_id: string }>(
-      `SELECT "gateway_order_id" FROM "payments"
-       WHERE "order_id" = $1 AND "gateway" = $2 AND "status" = 'created'`,
-      [orderId, gateway.name],
+    const res = await this.pool.query<{ gateway: string; gateway_order_id: string }>(
+      "SELECT gateway, gateway_order_id FROM payments WHERE order_id=$1 AND status='created'",
+      [orderId],
     );
-    const gatewayOrderId = res.rows[0]?.gateway_order_id;
-    if (!gatewayOrderId) return;
+    const open = res.rows[0];
+    if (!open) return;
+    if (!gateway || gateway.name !== open.gateway || !open.gateway_order_id) {
+      throw new HttpError(503, 'Original payment provider unavailable');
+    }
+    const gatewayOrderId = open.gateway_order_id;
     const status = await gateway.fetchStatus(gatewayOrderId);
     if (status.status !== 'captured') return;
     await this.transaction((client) =>
@@ -120,9 +136,9 @@ export class PaymentService {
   }
 
   /** Gateway webhook. Only a correctly signed message is ever trusted. */
-  async handleWebhook(rawBody: Buffer, signature: string | undefined) {
+  async handleWebhook(rawBody: Buffer, signature: string | undefined, timestamp?: string) {
     const gateway = this.requireGateway();
-    if (!signature || !gateway.verifySignature(rawBody, signature)) {
+    if (!signature || !gateway.verifySignature(rawBody, signature, timestamp)) {
       throw new HttpError(401, 'Unauthorized');
     }
     let event;
@@ -139,7 +155,7 @@ export class PaymentService {
            ("gateway", "event_id", "payload", "signature_ok", "processed_at")
          VALUES ($1, $2, $3::jsonb, true, now())
          ON CONFLICT ("gateway", "event_id") DO NOTHING RETURNING "id"`,
-        [gateway.name, event.eventId, rawBody.toString('utf8')],
+        [gateway.name, event.eventId, JSON.stringify(event)],
       );
       if (!inserted.rows[0]) return { result: 'duplicate' };
       if (event.type !== 'captured') return { result: 'noted' };
@@ -287,3 +303,4 @@ export class PaymentService {
     });
   }
 }
+

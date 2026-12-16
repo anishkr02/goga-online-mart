@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { generateOpaqueToken, hmacSha256Hex } from '../src/services/crypto.js';
 import {
@@ -60,13 +60,15 @@ describe('delivery quote endpoint (real Postgres)', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllGlobals();
     await db.cleanup();
   });
 
-  async function createApp(useFakeProvider = true): Promise<FastifyInstance> {
+  async function createApp(useFakeProvider = true, googleRoutesApiKey?: string): Promise<FastifyInstance> {
     return db.registerApp(
       await buildApp({
         pool: db.pool,
+        googleRoutesApiKey,
         corsOrigin: 'http://localhost:3000',
         otpPepper: 'test-otp-pepper-0123456789abcdef',
         authTokenPepper: AUTH_PEPPER,
@@ -575,5 +577,59 @@ describe('delivery quote endpoint (real Postgres)', () => {
       });
       expect(response.statusCode).toBe(401);
     }
+  });
+
+  it('uses one road lookup per shop, saves the farthest and reuses the quote on order placement', async () => {
+    const request = vi.fn<typeof fetch>(async (_, options) => {
+      const lng = JSON.parse(String(options?.body)).origin.location.latLng.longitude;
+      return Response.json({ routes: [{ distanceMeters: lng === 94.51 ? 4100 : 2300 }] });
+    });
+    vi.stubGlobal('fetch', request);
+    const maps = await createApp(false, 'mock-only');
+    const customer = await createUser({ phone: '+919876500090' });
+    const seller = await createUser({ phone: '+919876500091' });
+    const a = await createShop(seller.id, { lat: 27.5, lng: 94.51 });
+    const b = await createShop(seller.id, { lat: 27.5, lng: 94.52 });
+    const ids = await Promise.all([createProduct(a), createProduct(a), createProduct(b)]);
+    await db.pool.query('UPDATE inventory SET quantity_available = 5');
+    const payload = quotePayload(ids, { mode: 'on_demand' });
+    const headers = { authorization: `Bearer ${customer.token}` };
+    const result = await maps.inject({ method: 'POST', url: '/quotes', headers, payload });
+    expect(result.statusCode).toBe(200);
+    expect(result.json().distanceM).toBe(4100);
+    const quoteId = result.json().quoteId;
+    const stored = await db.pool.query(
+      'SELECT distance_source, farthest_shop_id FROM delivery_quotes WHERE id=$1', [quoteId],
+    );
+    expect(stored.rows[0]).toEqual({ distance_source: 'maps', farthest_shop_id: a.id });
+    expect(request).toHaveBeenCalledTimes(2);
+    const order = await maps.inject({
+      method: 'POST', url: '/orders', headers: { ...headers, 'idempotency-key': 'maps-checkout' },
+      payload: { ...payload, quoteId, deliveryAddressText: 'Market road' },
+    });
+    expect(order.statusCode).toBe(201);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks unreachable and over-limit routes and saves a fallback only during an outage', async () => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ routes: [{ distanceMeters: 7001 }] }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', request);
+    const maps = await createApp(false, 'mock-only');
+    const customer = await createUser({ phone: '+919876500092' });
+    const seller = await createUser({ phone: '+919876500093' });
+    const shop = await createShop(seller.id, { lat: 27.5, lng: 94.51 });
+    const payload = quotePayload([await createProduct(shop)]);
+    const quote = () => maps.inject({
+      method: 'POST', url: '/quotes', payload,
+      headers: { authorization: `Bearer ${customer.token}` },
+    });
+    expect((await quote()).statusCode).toBe(422);
+    expect((await quote()).statusCode).toBe(422);
+    expect((await quote()).statusCode).toBe(200);
+    const stored = await db.pool.query('SELECT distance_source FROM delivery_quotes');
+    expect(stored.rows).toEqual([{ distance_source: 'fallback_straight_line_x1_3' }]);
   });
 });
