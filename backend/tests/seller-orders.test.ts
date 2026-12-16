@@ -404,4 +404,54 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await one('SELECT failure_exemption FROM shop_orders')).failure_exemption).toBeNull();
     expect((await one('SELECT status FROM shop_fines')).status).toBe('approved');
   });
+  it('reports captures by India date and counts subsequent refunds once', async () => {
+    const o = await prepare();
+    await call(o.id,'reject');
+    await rootLogin();
+    const amount = (await one('SELECT amount_paise FROM payments')).amount_paise;
+    await db.pool.query("UPDATE payments SET captured_at='2026-12-15T18:30:00Z'");
+    expect((await readAdmin('/admin/reports/daily?date=2026-12-15')).json().grossCapturedPaise).toBe('0');
+    expect((await readAdmin('/admin/reports/daily?date=2026-12-16')).json()).toMatchObject({
+      grossCapturedPaise:amount,refundedToDatePaise:amount,netCollectedPaise:'0',captureCount:1,
+    });
+    expect((await readAdmin('/admin/reports/daily?date=2026-02-30')).statusCode).toBe(400);
+    expect((await readAdmin('/admin/refunds?status=completed')).json().refunds).toHaveLength(1);
+    await db.pool.query("UPDATE payments SET captured_at=$1",[new Date(nowMs)]);
+    expect((await readAdmin('/admin/dashboard')).json().finance.grossCapturedTodayPaise).toBe(amount);
+  });
+  it('limits payout details to Finance and Super Admin and preserves exact paise', async () => {
+    await prepare();
+    await rootLogin();
+    const row = await one(`INSERT INTO payouts(kind,owner_user_id,cutoff_at,gross_paise,net_paise,status,utr_ref)
+      SELECT 'seller',customer_id,now(),9007199254740993,9007199254740993,'ready','private-transfer' FROM orders RETURNING id`);
+    await db.pool.query("INSERT INTO payout_lines(payout_id,ref_type,ref_id,amount_paise) SELECT $1,'shop_order',id,9007199254740993 FROM shop_orders",[row.id]);
+    await db.pool.query("UPDATE admin_accounts SET is_super=false");
+    await db.pool.query("INSERT INTO admin_permissions(user_id,admin_role) SELECT customer_id,'finance' FROM orders");
+    expect((await readAdmin('/admin/payouts?kind=driver')).json().payouts).toHaveLength(0);
+    expect((await readAdmin('/admin/payouts?status=ready')).json().payouts).toHaveLength(1);
+    const detail = await readAdmin('/admin/payouts/'+row.id);
+    expect(detail.json().lines[0].amountPaise).toBe('9007199254740993');
+    expect(detail.body).not.toContain('private-transfer');
+    expect((await readAdmin('/admin/audit')).statusCode).toBe(403);
+    await db.pool.query("UPDATE admin_permissions SET admin_role='operations'");
+    for(const path of ['/admin/payouts','/admin/payouts/'+row.id,'/admin/refunds','/admin/reports/daily?date=2026-12-15']){
+      expect((await readAdmin(path)).statusCode).toBe(403);
+    }
+  });
+  it('requires fresh verification, safe bounds and a matching prior setting', async () => {
+    await prepare();
+    await rootLogin();
+    const patch = (key: string,value: number) => app.inject({method:'PATCH',url:'/admin/settings/'+key,headers:auth(),payload:{value,expected:2,reason:'Pilot scheduling'}});
+    const key = 'orders.slot_max_days_ahead';
+    expect((await readAdmin('/admin/settings')).json().editable).toContain(key);
+    expect((await patch('admin.idle_minutes',1)).statusCode).toBe(400);
+    expect((await patch(key,8)).statusCode).toBe(400);
+    const results = await Promise.all([patch(key,3),patch(key,4)]);
+    expect(results.map(r=>r.statusCode).sort()).toEqual([200,409]);
+    const audit = await readAdmin('/admin/audit');
+    expect(audit.json().events.filter((e:{action:string})=>e.action==='admin.setting_changed')).toHaveLength(1);
+    expect(audit.body).not.toContain('Pilot scheduling');
+    nowMs+=300000;
+    expect((await patch(key,5)).statusCode).toBe(403);
+  });
 });
