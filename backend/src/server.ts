@@ -18,6 +18,7 @@ async function main(): Promise<void> {
       : undefined;
 
   const app = await buildApp({
+    googleRoutesApiKey: env.GOOGLE_ROUTES_API_KEY,
     paymentGateway,
     pool,
     corsOrigin: env.CORS_ORIGIN,

@@ -35,6 +35,7 @@ const envSchema = z.object({
   AUTH_TOKEN_PEPPER: z
     .string()
     .min(16, 'AUTH_TOKEN_PEPPER must be at least 16 characters'),
+  GOOGLE_ROUTES_API_KEY: z.string().trim().optional(),
   SMS_PROVIDER: z.enum(['mock']).default('mock'),
   // Empty = payments off. There is deliberately no default secret.
   PAYMENT_WEBHOOK_SECRET: z.preprocess(
@@ -59,3 +60,4 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   }
   return parsed.data;
 }
+

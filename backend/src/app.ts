@@ -19,6 +19,7 @@ import { PaymentService } from './services/payments.js';
 import { RefundService } from './services/refunds.js';
 import { registerQuoteRoutes } from './routes/quotes.js';
 import type { DistanceProvider } from './pricing/distance.js';
+import { GoogleRoutesProvider } from './pricing/google-routes.js';
 import { DriverAuthService } from './services/driver-auth.js';
 import { ConsoleMockEmailSender, type EmailSender } from './services/email.js';
 import { OtpService } from './services/otp.js';
@@ -36,6 +37,7 @@ export interface BuildAppOptions {
   smsSender?: SmsSender;
   emailSender?: EmailSender;
   distanceProvider?: DistanceProvider;
+  googleRoutesApiKey?: string;
   paymentGateway?: PaymentGateway;
   nowFn?: () => number;
   registerExtraRoutes?: (
@@ -172,7 +174,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     pool: options.pool,
     settings,
     authTokenPepper: options.authTokenPepper,
-    distanceProvider: options.distanceProvider,
+    distanceProvider: options.distanceProvider ?? (options.googleRoutesApiKey
+      ? new GoogleRoutesProvider(options.googleRoutesApiKey, settings, (reason) =>
+          app.log.warn({ reason }, 'Google Routes unavailable'),
+        )
+      : undefined),
     nowFn,
   });
   registerOrderRoutes(app, {
