@@ -1,3 +1,4 @@
+import { resolveAdmin, type AdminIdentity } from './admin.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { ForbiddenError, UnauthorizedError } from '../errors.js';
@@ -10,6 +11,7 @@ export interface AuthContext {
   sessionId: string;
   tokenHash: string;
   roles: ReadonlySet<UserRole>;
+  admin?: AdminIdentity;
 }
 
 declare module 'fastify' {
@@ -49,12 +51,16 @@ export async function resolveOptionalAuth(
   }
 
   const tokenHash = hmacSha256Hex(authTokenPepper, token);
+  if (token.startsWith('adm.')) {
+    if (!request.routeOptions.url?.startsWith('/admin/')) throw new ForbiddenError();
+    request.auth = await resolveAdmin(pool, tokenHash, nowFn());
+    return request.auth;
+  }
   const res = await pool.query<{
     session_id: string;
     user_id: string;
     expires_at: Date;
     revoked_at: Date | null;
-    is_admin: boolean;
     is_active: boolean;
     deleted_at: Date | null;
     is_seller: boolean;
@@ -65,7 +71,6 @@ export async function resolveOptionalAuth(
        ds."user_id",
        ds."expires_at",
        ds."revoked_at",
-       u."is_admin",
        u."is_active",
        u."deleted_at",
        EXISTS (
@@ -104,9 +109,7 @@ export async function resolveOptionalAuth(
   if (row.is_driver) {
     roles.add('driver');
   }
-  if (row.is_admin) {
-    roles.add('admin');
-  }
+
 
   const auth: AuthContext = {
     userId: row.user_id,

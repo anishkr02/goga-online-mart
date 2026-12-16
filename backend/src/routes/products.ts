@@ -131,3 +131,5 @@ export function registerProductRoutes(
     ),
   );
 }
+
+export { createSchema, changesSchema, stockSchema, previewSchema, listSchema, movementsSchema };

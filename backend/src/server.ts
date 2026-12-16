@@ -13,7 +13,13 @@ async function main(): Promise<void> {
 
   const paymentGateway = configuredGateway(env);
 
+  // Only the TypeScript development entry point loads the local documentation tools.
+  const registerDocumentation = env.NODE_ENV === 'development' && import.meta.url.endsWith('.ts')
+    ? (await import(new URL('../openapi/ui.ts', import.meta.url).href)).registerDocumentation
+    : undefined;
   const app = await buildApp({
+    registerDocumentation,
+    adminTotpKey: env.ADMIN_TOTP_KEY,
     googleRoutesApiKey: env.GOOGLE_ROUTES_API_KEY,
     paymentGateway,
     pool,

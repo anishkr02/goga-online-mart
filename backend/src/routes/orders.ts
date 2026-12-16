@@ -45,3 +45,5 @@ export function registerOrderRoutes(
     return reply.code(result.created ? 201 : 200).send(result.order);
   });
 }
+
+export { keySchema, orderBodySchema };

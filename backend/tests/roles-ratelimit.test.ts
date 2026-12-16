@@ -1,3 +1,4 @@
+import { adminSession } from './helpers/admin.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
@@ -48,7 +49,7 @@ async function createUserSession(
     [userId, deviceHash, tokenHash],
   );
 
-  return { userId, token };
+  return { userId, token: opts.isAdmin ? await adminSession(db.pool, AUTH_PEPPER, userId) : token };
 }
 
 describe('Role guard and per-user rate limiter (real Postgres)', () => {
@@ -81,23 +82,23 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
         instance.get('/r/customer', { preHandler: [guard('customer')] }, async () => ({ ok: 'customer' }));
         instance.get('/r/seller', { preHandler: [guard('seller')] }, async () => ({ ok: 'seller' }));
         instance.get('/r/driver', { preHandler: [guard('driver')] }, async () => ({ ok: 'driver' }));
-        instance.get('/r/admin', { preHandler: [guard('admin')] }, async () => ({ ok: 'admin' }));
+        instance.get('/admin/role-test', { preHandler: [guard('admin')] }, async () => ({ ok: 'admin' }));
       },
     }));
 
-    // Customer allowed on /r/customer, forbidden on /r/seller, /r/driver, /r/admin
+    // Customer allowed on /r/customer, forbidden on /r/seller, /r/driver, /admin/role-test
     expect((await app.inject({ method: 'GET', url: '/r/customer', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/r/seller', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(403);
     expect((await app.inject({ method: 'GET', url: '/r/driver', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(403);
-    expect((await app.inject({ method: 'GET', url: '/r/admin', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/admin/role-test', headers: { authorization: `Bearer ${customer.token}` } })).statusCode).toBe(403);
 
     // Seller, driver, admin access their guarded endpoints
     expect((await app.inject({ method: 'GET', url: '/r/seller', headers: { authorization: `Bearer ${seller.token}` } })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/r/driver', headers: { authorization: `Bearer ${driver.token}` } })).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/r/admin', headers: { authorization: `Bearer ${admin.token}` } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/admin/role-test', headers: { authorization: `Bearer ${admin.token}` } })).statusCode).toBe(200);
 
     // Unauthenticated gets 401
-    expect((await app.inject({ method: 'GET', url: '/r/admin' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/admin/role-test' })).statusCode).toBe(401);
 
     await app.close();
   });

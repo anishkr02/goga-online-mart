@@ -1,3 +1,5 @@
+import { checkApiResponses } from './contract.js';
+import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,6 +106,7 @@ export async function createScratchDatabase(migrate = true): Promise<ScratchData
     const extraPools: Pool[] = [];
 
     const registerApp = <T extends ClosableApp>(app: T): T => {
+      if ('addHook' in app) checkApiResponses(app as unknown as FastifyInstance);
       apps.push(app);
       return app;
     };
@@ -170,3 +173,4 @@ export async function createScratchDatabase(migrate = true): Promise<ScratchData
     throw err;
   }
 }
+

@@ -1,3 +1,7 @@
+import { registerReporting } from './routes/admin-reporting.js';
+import { registerReviews } from './routes/admin-reviews.js';
+import { registerDashboard } from './routes/admin-dashboard.js';
+import { registerAdminAuth } from './routes/admin-auth.js';
 import { registerSellerOrders } from './routes/seller-orders.js';
 import { SellerOrders } from './services/seller-orders.js';
 import cors from '@fastify/cors';
@@ -12,6 +16,7 @@ import { registerDriverRoutes } from './routes/driver.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerOrderRoutes } from './routes/orders.js';
 import { registerPaymentRoutes } from './routes/payments.js';
+import { registerCatalogueRoutes } from './routes/catalogue.js';
 import { registerProductRoutes } from './routes/products.js';
 import { registerShopRoutes } from './routes/shops.js';
 import type { PaymentGateway } from './services/gateway.js';
@@ -37,9 +42,11 @@ export interface BuildAppOptions {
   smsSender?: SmsSender;
   emailSender?: EmailSender;
   distanceProvider?: DistanceProvider;
+  adminTotpKey?: string;
   googleRoutesApiKey?: string;
   paymentGateway?: PaymentGateway;
   nowFn?: () => number;
+  registerDocumentation?: (app: FastifyInstance) => void;
   registerExtraRoutes?: (
     app: FastifyInstance,
     deps: {
@@ -118,9 +125,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   await app.register(cors, {
+    methods: ["GET","HEAD","POST","PUT","PATCH","DELETE"],
     origin: origins.length === 1 ? origins[0] : origins,
     credentials: true,
   });
+
+  options.registerDocumentation?.(app);
 
   // 3. Services & per-user rate limiter.
   const settings = new SettingsService(options.pool, nowFn);
@@ -147,6 +157,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   app.addHook('onRequest', async (request, reply) => {
     if (
       request.method === 'OPTIONS' ||
+      (options.registerDocumentation && request.routeOptions.url?.startsWith('/docs')) ||
       request.url === '/health' ||
       // Signed by the gateway; limiting it could delay payment confirmation.
       request.url === '/webhooks/payments'
@@ -157,6 +168,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   // 4. Routes.
+  registerAdminAuth(app, options.pool, options.authTokenPepper, options.adminTotpKey, nowFn);
+  registerDashboard(app, options.pool, options.authTokenPepper, nowFn);
+  registerReviews(app, options.pool, options.authTokenPepper, nowFn);
+  registerReporting(app, options.pool, options.authTokenPepper, nowFn);
   registerHealthRoutes(app, options.pool);
   registerAuthRoutes(app, {
     pool: options.pool,
@@ -207,6 +222,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ),
   );
   registerShopRoutes(app, { pool: options.pool, authTokenPepper: options.authTokenPepper, nowFn });
+  registerCatalogueRoutes(app, { pool: options.pool, settings });
   registerProductRoutes(app, {
     pool: options.pool,
     authTokenPepper: options.authTokenPepper,

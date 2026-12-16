@@ -35,6 +35,7 @@ const envSchema = z.object({
   AUTH_TOKEN_PEPPER: z
     .string()
     .min(16, 'AUTH_TOKEN_PEPPER must be at least 16 characters'),
+  ADMIN_TOTP_KEY: z.preprocess(v => v === "" ? undefined : v, z.string().regex(/^[a-fA-F0-9]{64}$/).optional()),
   GOOGLE_ROUTES_API_KEY: z.string().trim().optional(),
   SMS_PROVIDER: z.enum(['mock']).default('mock'),
   PAYMENT_PROVIDER: z.enum(['', 'mock', 'off', 'cashfree_sandbox']).default(''),
@@ -63,4 +64,3 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   }
   return parsed.data;
 }
-

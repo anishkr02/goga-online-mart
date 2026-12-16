@@ -50,3 +50,5 @@ export function registerQuoteRoutes(
     return reply.code(200).send(result);
   });
 }
+
+export { quoteBodySchema };
