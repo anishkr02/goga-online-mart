@@ -75,6 +75,10 @@ export class SellerOrders {
       if (!result.rowCount) throw new HttpError(404, 'Shop order not found');
       const shop = result.rows[0].shop_id;
       await checkShopDecision(c, actor, shop);
+      const finalFine = await c.query(
+        `SELECT status FROM shop_fines WHERE shop_order_id=$1 FOR UPDATE`, [id],
+      );
+      if (['approved','deducted'].includes(finalFine.rows[0]?.status)) throw new HttpError(409, 'Fine already finalized');
       await c.query(
         `UPDATE strikes SET status='waived' WHERE subject_type='shop' AND subject_id=$1 AND ref_type='shop_order' AND ref_id=$2 AND status='active'`,
         [shop, id],

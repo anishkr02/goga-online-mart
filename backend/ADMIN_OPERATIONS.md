@@ -15,3 +15,22 @@ GET /dashboard returns asOf, timezone, orders.placedToday and orders.active for 
 Super Admins see all fields. Multiple roles receive the union. Money uses exact decimal strings in paise. Gross captures include subsequently refunded payments and are separate from platform earnings. Recent drivers must be approved, active and online with a non-mock location within 60 seconds. Assignment also depends on dispatch checks such as bag capacity.
 
 **Shop decisions** — Super Admins may review, reopen and exempt their own shops. Operations admins may view their own shops but cannot approve, reject or reopen a shop they own or actively belong to. Exemptions still require a freshly verified Super Admin. The exception is centralized in src/services/shop-review-policy.ts for future removal.
+
+## 4E.3 · Operations and disputes
+
+List endpoints below take optional limit (1–100, default 25), offset (default 0) and status. Each returns an array named after the resource. Use the record UUID for detail and decision paths.
+
+| Route | Access | Default view |
+| --- | --- | --- |
+| GET /orders | Support or Operations | All order statuses, newest first |
+| GET /orders/:id | Support or Operations | Order and shop statuses without delivery address |
+| GET /drivers | Operations | Pending profiles and verified document types |
+| GET /issues | Support or Operations | Open issues with a photo indicator |
+| GET /fines | Operations | Pending fines with seller explanations |
+
+Super Admins also see these queues. Only a freshly verified Super Admin may submit decisions. Both decision routes require a reason of 5–500 characters. An accepted decision writes an audit event in the same transaction. A repeated decision returns 409.
+
+- POST /issues/:id/decision accepts `{"status":"approved","bearer":"platform","reason":"Reviewed evidence"}`. Bearer can be seller, driver or platform. For rejection use status rejected and omit bearer. Approval records responsibility for the claims workflow. It does not create a refund or close the claim as resolved.
+- POST /fines/:id/decision accepts `{"status":"approved","reason":"Reviewed seller explanation"}` or status waived. Approval must wait until explain_until. Waiving a fine leaves the strike in place. Use the existing shop-order exemption for a verified incident to remove the strike and waive any pending fine. Exemption is blocked after approval or deduction. Settlement deductions run separately.
+
+Driver verification remains a review queue. Vehicle-specific approval criteria and secure evidence access belong to driver onboarding. Neither driver document paths nor customer photo paths are returned.
