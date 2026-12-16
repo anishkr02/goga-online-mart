@@ -1,125 +1,73 @@
-# Gogamukh Online Mart (GOM)
-> **Our Gogamukh. Our Shops. Our Doorsteps.**  
-> *A Complete Hyper-Local Marketplace & Tum-Tum Delivery Ecosystem for Gogamukh, Dhemaji, Assam, India.*
+# NijoMart
 
----
+**Our Gogamukh. Our Shops. Our Doorsteps.**
 
-## 🌟 Executive Overview
-**Gogamukh Online Mart** is an indigenous hyper-local marketplace platform connecting residents, local merchants, and Tum-Tum (electric e-rickshaw) delivery drivers across Gogamukh, Dhemaji, Assam.
+![In development](https://img.shields.io/badge/status-in_development-C71F2D) ![TypeScript](https://img.shields.io/badge/backend-TypeScript-3178C6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-4169E1) ![Sandbox](https://img.shields.io/badge/payments-sandbox-D4A338)
 
-Rooted in authentic Assamese and Mising tribal heritage, the platform unifies four dedicated user experiences onto a single Next.js 15 App Router architecture with a shared PostgreSQL database and real-time state machine:
-1. **Customer Web App & PWA** (`/`)
-2. **Seller Admin Panel** (`/seller`)
-3. **Tum-Tum Delivery Partner Portal** (`/driver`)
-4. **Master Admin Command Center** (`/admin`)
+[Blueprint](docs/BLUEPRINT.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) · [API reference](docs/API_REFERENCE.md) · [Setup](backend/README.md) · [Roadmap](docs/ROADMAP.md)
 
----
+NijoMart connects households in Gogamukh, Dhemaji, Assam with neighbourhood shops and local delivery partners. A household can combine items from several shops in one checkout. Each seller sees only their part of the order.
 
-## 🎨 Authentic Assamese Heritage Design System
-- **Gamusa Crimson Red (`#C71F2D` / `#9C1420`):** Inspired by the woven floral embroidery of the authentic Assamese *Phulam Gamusa*.
-- **Handloom Cotton Ivory (`#FFFDF8`):** The clean, natural base of traditional Eri & cotton fabric.
-- **Muga Silk Gold (`#D4A338` / `#F5D061`):** Celebrating the golden silk of Assam in merchant badges, seals, and accents.
-- **Brahmaputra Forest Green (`#0D2418`):** Evergreen natural heritage of Upper Assam.
-- **Master Jaapi & Gamusa Crest:** Conical bamboo Jaapi with 16-point traditional felt petals and draped Phulam Gamusa scarves.
-- **Mising Tribal Handloom Ribbons:** Traditional diamond lozenges and chevron weaves representing Dhemaji's indigenous weaving traditions.
+For example, if a stationery shop declines its items while a grocer accepts, the backend releases the stationery stock and refunds those items. The grocery order stays open. If every shop declines, the customer gets the remaining balance back, including fees.
 
----
+> **Development snapshot · 16 December 2026**  
+> 53 application tables · 10 migrations · 124 backend tests in 18 suites. These are checkpoint counts. External services were simulated. Customer catalogue APIs are next.
 
-## 🏗️ Technology Stack
-- **Framework:** Next.js 15 (App Router, Server Actions, TypeScript)
-- **Styling:** Tailwind CSS with custom Assamese token system
-- **Database & Auth:** Supabase / PostgreSQL 16 with Row-Level Security (RLS)
-- **Icons:** Lucide React
-- **Payments:** Razorpay Marketplace & Webhooks with HMAC verification
-- **State & Realtime:** Unified React Context Store with real-time state machine transitions
+## Who builds what
 
----
+| Experience | Owner | Current scope |
+|---|---|---|
+| Customer web | Bishnu | Shopping screens and pin selection. Checkout APIs exist. Catalogue integration is next. |
+| Seller web | Avinay | Shop setup, products, inventory and order handling |
+| Driver mobile | Anish | Authentication APIs exist. Expo app and dispatch are planned. |
+| Admin web | Anish | Shop review, failure exemptions and reopening APIs exist. Broader operations are planned. |
+| Shared backend | Anish | Authentication, pricing, orders, payments, refunds and database |
 
-## 🚀 Key Modules & Capabilities
+## How it fits together
 
-### 🛒 1. Customer Storefront
-- **10 Core Local Categories:** Grocery & Daily Needs, Food & Restaurants, Pharmacy & Healthcare, Fashion & Accessories, Beauty & Personal Care, Gifts & Toys, Electronics & Mobile, Hardware & Electrical, Books & Education, Home & Appliances.
-- **Single-Shop Cart Enforcement:** Ensures orders are packed together at one shop for rapid 20-30 minute Tum-Tum delivery.
-- **Live Order Tracking Stepper:** Real-time progression (Placed → Accepted → Ready → Driver Assigned → Picked Up → Delivered).
-- **4-Digit Customer OTP:** Verification code required from customer before driver can mark delivery complete.
-- **5-Delivery Free Delivery Programme:** Unlocks free Tum-Tum delivery every 5 completed orders.
-- **Gogo Rewards:** Loyalty point tally on every purchase.
-- **Daily Tiffin Subscription:** 7-day, 15-day, and 30-day homestyle Assamese meal plans.
-- **Return-a-Bag Eco Reward:** ₹3.00 credit for returning branded paper bags.
-- **Shopping Champions:** Weekly, monthly, and yearly top customer leaderboards.
+The target design gives each client the same API. Solid lines show backend connections. Dashed client links show integration work, and dashed service links require configuration.
 
-### 🏬 2. Seller Admin Panel
-- **5-Minute SLA Acceptance Counter:** Automatic countdown timer with sound notifications. If seller does not respond within 5 minutes, order auto-cancels and initiates instant refund.
-- **Product & Stock Management:** Instant Out-of-Stock locking when inventory reaches zero.
-- **Finance & Payouts:** Category-wise 1%–3% commission deduction, 30-day 0% introductory exemption, and daily UPI settlement records.
+```mermaid
+flowchart TD
+  C[Customer web] -.-> API[Fastify API]
+  S[Seller web] -.-> API
+  D[Driver app] -.-> API
+  A[Admin web] -.-> API
+  API --> Services[TypeScript services]
+  Services --> DB[(PostgreSQL)]
+  Services -.-> Maps[Google Routes]
+  Services -.-> Pay[Cashfree sandbox]
+  style API fill:#9C1420,color:#fff
+  style DB fill:#0D2418,color:#fff
+```
 
-### 🛺 3. Tum-Tum Delivery Partner Portal
-- **Online/Offline Availability Switch:** Flexible on-demand work without rigid shifts.
-- **90-Second Radar Broadcast:** Proximity-based delivery requests with guaranteed payouts.
-- **OTP Delivery Handover:** Driver enters customer's 4-digit OTP to complete run and trigger immutable financial split.
-- **Driver Earnings:** Daily payout history with next-morning UPI transfer records.
+The web project uses Next.js 15 and React 19. The separate Node.js backend uses Fastify, Zod, pg and Vitest. The [alignment notes](docs/ALIGNMENT.md) describe older web routes and database dependencies. A visible screen does not guarantee a working end-to-end flow.
 
-### 🛡️ 4. Master Admin Command Center
-- **Operations Pulse:** Gross GMV, active Tum-Tum fleet, platform commissions, and delivery margins.
-- **Dynamic Delivery Pricing Engine:** Configurable distance slabs (Short, Medium, Long, Rural) defining customer fees vs driver payouts vs platform margins.
-- **Universal Order Oversight:** Real-time visibility and manual override controls across all shops.
-- **Batch Settlements:** Daily settlement generation for sellers and drivers.
+## Run locally
 
----
+For the web preview, start in the repository root with Node.js 20+ and npm.
 
-## 📦 Setup & Development
-
-### 1. Installation
-```bash
+```powershell
 npm install
-```
-
-### 2. Environment Variables
-Copy `.env.example` to `.env.local` and configure your credentials:
-```bash
-cp .env.example .env.local
-```
-
-### 3. Database Migration
-Deploy the PostgreSQL migration located at:
-```
-supabase/migrations/20261121_000001_initial_schema.sql
-```
-And load sample seed data:
-```
-supabase/seed.sql
-```
-
-### 4. Run Development Server
-```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to view the application.
 
-## Backend pricing and delivery quotes
+Open [localhost:3000](http://localhost:3000). Some legacy screens require their original Supabase configuration. Keep server credentials out of browser variables.
 
-The backend pricing engine reads the active `pricing_rules.rules` document and
-rejects unknown or missing rule keys. Money is calculated in integer paise;
-distances are whole metres. The delivery quote endpoint uses the customer's
-pin to select an active delivery zone and uses `quote.valid_minutes` for expiry.
-If road-distance maps are unavailable, straight-line distance is multiplied by
-the `batch.straight_line_factor` setting and rounded up to a whole metre.
+For the API, follow [backend setup](backend/README.md) in a second terminal. Tests use a dedicated scratch database. No Google key or Cashfree account is needed for the automated suite.
 
-Zone polygons use GeoJSON `Polygon` coordinates in `[longitude, latitude]`
-order. In-town pricing applies only when both the customer's pin and the
-farthest shop's location are inside the active town-core polygon. A multi-shop
-cart is priced by its farthest shop; the configured extra-pickup amount is
-reported separately and, per the current total formula, is not added to the
-payable total. Hot food is on-demand only and limited to one shop per order.
+| Path | Start here when you need to… |
+|---|---|
+| [backend/src](backend/src) | Follow server behaviour from routes to services |
+| [backend/tests](backend/tests) | Check edge cases and reproduce business rules |
+| [supabase/migrations](supabase/migrations) | Inspect the ordered PostgreSQL schema |
+| [supabase/tests](supabase/tests) | Check SQL constraints and pricing examples |
+| [docs](docs) | Understand architecture, scope and next steps |
 
-Commission is computed and rounded down per item line before order-level
-summing; confirm this rounding rule with CA.
+## Design language
 
----
+The visual identity draws on Assamese and Mising craft. Gamusa crimson (`#C71F2D`) marks primary actions, cotton ivory (`#FFFDF8`) provides a neutral surface, Muga gold (`#D4A338`) highlights details and forest green (`#0D2418`) anchors dark panels. Keep the Jaapi and Gamusa motifs legible at small sizes.
 
-## 🧑‍💻 Previewing Different Roles
-A **Role Switcher Bar** is pinned to the top header in preview mode, allowing you to instantly switch between:
-- **Customer App** (`/`)
-- **Seller Panel** (`/seller/dashboard`)
-- **Tum-Tum Driver** (`/driver/dashboard`)
-- **Master Admin** (`/admin/dashboard`)
+## Contributing
+
+Start from an up-to-date branch, keep each change focused and review `git diff` before committing. Coordinate shared contracts with the relevant screen owner. Add regression tests for changed rules and a new migration for schema changes. Keep local credentials, customer data and internal planning notes out of commits. Report suspected security issues privately to the maintainers.

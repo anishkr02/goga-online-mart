@@ -1,40 +1,62 @@
-# NijoMart Backend
+# NijoMart backend
 
-Node 20 + TypeScript (strict) + Fastify + Zod + `pg` + Vitest backend for NijoMart.
+[Home](../README.md) · [API contracts](../docs/API_REFERENCE.md) · [Architecture](../docs/ARCHITECTURE.md) · [Schema](../docs/DATA_MODEL.md)
 
-## Prerequisites
+Node.js 20+, TypeScript, Fastify, PostgreSQL 15+, Zod and Vitest. Use a separate terminal for the Next.js client. Run these PowerShell commands from a checkout of the project.
 
-- Node.js `>=20` (pinned in `.nvmrc` and `package.json`)
-- PostgreSQL 15+ (local Postgres or Supabase Postgres)
+## 1. Install
 
-## Setup
+```powershell
+Set-Location backend
+npm ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
 
-```bash
-cd backend
-npm install
-cp .env.example .env
-# Fill .env values locally (never commit .env)
+Keep existing local settings. Use [the example](.env.example) to identify missing names. Edit only your private .env. Blank values for defaulted fields such as PORT, NODE_ENV, HOST, LOG_LEVEL and SMS_PROVIDER can fail validation. Set valid values or remove those lines to use defaults.
+
+## 2. Test in isolation
+
+Set only TEST_DATABASE_URL for database tests. Use a disposable local database whose name ends in `_test`, for example `nijomart_test`. The PostgreSQL role needs permission to create temporary databases or to reset the dedicated scratch schema.
+
+> **Data loss warning** — If the helper cannot create a separate database it can drop and recreate the public schema of the named test database. Never use a shared, development or production data store for tests. See [the test helper](tests/helpers/db.ts).
+
+```powershell
+npm run typecheck
+npm test
+```
+
+The tests run migrations automatically. The December 16 checkpoint passed 124 tests across 18 files with PostgreSQL and simulated integrations.
+
+## 3. Start the local API
+
+Create a separate empty local database for the app. Set DATABASE_URL to that database, configure independent random OTP_PEPPER and AUTH_TOKEN_PEPPER values and check the target before migrating.
+
+```powershell
 npm run migrate
 npm run dev
 ```
 
-## Environment Variables
+The migration runner applies pending files from [supabase/migrations](../supabase/migrations) in order. No legacy seed is required for the test suite. From another PowerShell terminal run `Invoke-RestMethod http://localhost:4000/health`. Expect status and db to both be ok. A fresh app database still needs suitable delivery zones, approved shops, items and stock before checkout.
 
-| Variable | Required | Purpose | Example / Notes |
-|---|---|---|---|
-| `PORT` | No | HTTP listen port | `4000` (default `4000`) |
-| `HOST` | No | HTTP bind address | `0.0.0.0` (default `0.0.0.0`) |
-| `NODE_ENV` | No | Runtime mode (`development`, `test`, `production`) | `development` |
-| `LOG_LEVEL` | No | Fastify/Pino log level | `info` |
-| `CORS_ORIGIN` | Yes in prod | Allowed browser origin(s), comma-separated | `http://localhost:3000` |
-| `APP_BASE_URL` | For email links | Public application base URL used for driver email verification and password reset links | `https://nijomart.example` |
-| `TRUST_PROXY` | No | Trust `X-Forwarded-For` proxy headers (`true`/`false`, default `false`) | `true` behind reverse proxy, `false` locally |
-| `DATABASE_URL` | Yes | PostgreSQL connection string for migrations & runtime | `postgres://user:pass@localhost:5432/nijomart` |
-| `TEST_DATABASE_URL` | For tests | Dedicated scratch PostgreSQL connection string for Vitest | `postgres://user:pass@localhost:5432/nijomart_test` |
-| `OTP_PEPPER` | Yes | Server secret pepper for HMAC-SHA256 hashing of OTP codes (min 32 chars) | Generate random 32+ byte hex |
-| `AUTH_TOKEN_PEPPER` | Yes | Server secret pepper for HMAC-SHA256 hashing of session tokens & device IDs (min 32 chars) | Generate random 32+ byte hex |
-| `PAYOUT_ENCRYPTION_KEY` | Stage 2+ | 32-byte key for encrypting bank/UPI payout details | Generate random 32-byte hex |
-| `SMS_PROVIDER` | No | SMS provider adapter (`mock` only in Stage 1) | `mock` |
+## Environment reference
+
+| Configuration | Purpose |
+|---|---|
+| `DATABASE_URL` | Local app and migration connection. Example shape `postgresql://USER:PASSWORD@127.0.0.1:5432/nijomart` |
+| `TEST_DATABASE_URL` | Dedicated scratch database only. Required by the database tests. |
+| `HOST`, `PORT` | Defaults 0.0.0.0 and 4000. Set HOST to 127.0.0.1 for local-only listening. |
+| `NODE_ENV`, `LOG_LEVEL` | Development and info by default |
+| `CORS_ORIGIN`, `APP_BASE_URL` | Browser origins and base URL for email links |
+| `TRUST_PROXY` | Leave false locally. Enable only behind a trusted proxy. |
+| `OTP_PEPPER`, `AUTH_TOKEN_PEPPER` | Independent server secrets, minimum 16 characters each. Use strong randomly generated values. |
+| `SMS_PROVIDER` | mock |
+| `PAYMENT_PROVIDER` | off, mock or cashfree_sandbox. Empty retains the existing secret-based mock behaviour outside production. |
+| `PAYMENT_WEBHOOK_SECRET` | Local mock only. At least 16 characters when set. |
+| `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET` | Required together for sandbox mode only |
+| `GOOGLE_ROUTES_API_KEY` | Optional. A blank key retains the distance estimate. |
+| `PAYOUT_ENCRYPTION_KEY` | Reserved in the template for future payout work |
+
+See [runtime validation](src/config/env.ts), [Cashfree sandbox](CASHFREE_SANDBOX.md), [Google Routes](GOOGLE_ROUTES.md) and [seller orders](SELLER_ORDERS.md). Avoid switching providers while payments or refunds are outstanding. Never commit private environment files.
 
 ## Driver Authentication
 
@@ -64,18 +86,14 @@ All routes need a signed-in user who is an **owner or manager** of a shop (staff
 Rules: price can never be above MRP; the category (so the commission rate) cannot be changed by a seller; a seller cannot set perishable or commission fields; every change is written to `audit_logs`; one SKU per shop (any letter case); `imageUrl` must start with `https://` (a link only, no upload yet).
 `commissionPaise` and `sellerReceivesPaise` are for **one unit**; an order rounds per line, so a multi-unit line can differ by a paisa.
 `onHand` is the number physically in the shop. Units held by open orders stay reserved, so `available = onHand - reserved`, and a lower number than the reserved units is refused (409).
-The screen should wait a moment after typing before calling preview (limit: 120 requests a minute per user).
+The screen should wait a moment after typing before calling preview (respect the configured rate limit).
 
-### OPEN questions (safest option chosen)
-- Staff stock updates: staff are blocked for now.
-- Perishables: only an admin can flag them and there is no admin API yet; the database already refuses an active perishable product.
-- Seller picks the category when adding a product, so a wrong or cheating choice (for example fashion as grocery at 0%) needs an admin check later.
-- Product photos upload and many photos per product are not built.
 
-## Scripts
 
-- `npm run migrate` — Apply SQL migrations from `../supabase/migrations` idempotently.
-- `npm run typecheck` — Run TypeScript strict type-checking.
-- `npm test` — Run Vitest integration tests against a real PostgreSQL database (`TEST_DATABASE_URL` or `DATABASE_URL`).
-- `npm run dev` — Start dev server with watch mode.
-- `npm run build && npm start` — Compile to `dist/` and run.
+## Development checks
+
+- Debounce seller price previews. Category review and multi-image uploads remain future work.
+- Add schema changes as new migrations and update migration assertions and relevant SQL tests.
+- Run `npm run build` to compile into dist. Use `npm start` for the compiled server.
+- If migration reports a missing DATABASE_URL, check the current folder and app connection. For tests alone, the dedicated TEST_DATABASE_URL suffices.
+- When a quote fails, check the customer zone, availability, owner restrictions, hot-food rules, distance and opening state. GeoJSON coordinates use longitude followed by latitude.
