@@ -1,3 +1,4 @@
+import { registerAvailability } from './routes/availability.js';
 import { registerReporting } from './routes/admin-reporting.js';
 import { registerReviews } from './routes/admin-reviews.js';
 import { registerDashboard } from './routes/admin-dashboard.js';
@@ -169,7 +170,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   // 4. Routes.
   registerAdminAuth(app, options.pool, options.authTokenPepper, options.adminTotpKey, nowFn);
-  registerDashboard(app, options.pool, options.authTokenPepper, nowFn);
+  registerDashboard(app, options.pool, options.authTokenPepper, nowFn, settings);
+  registerAvailability(app, options.pool, options.authTokenPepper, nowFn, settings);
   registerReviews(app, options.pool, options.authTokenPepper, nowFn);
   registerReporting(app, options.pool, options.authTokenPepper, nowFn);
   registerHealthRoutes(app, options.pool);

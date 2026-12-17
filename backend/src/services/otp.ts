@@ -217,7 +217,7 @@ export class OtpService {
            SET "refresh_hash" = EXCLUDED."refresh_hash",
                "last_seen_at" = EXCLUDED."last_seen_at",
                "expires_at" = EXCLUDED."expires_at",
-               "revoked_at" = NULL`,
+               "revoked_at" = NULL, "password_login_at" = NULL`,
         [user.id, deviceIdHash, refreshHash, nowDate, sessionExpiresAt],
       );
 

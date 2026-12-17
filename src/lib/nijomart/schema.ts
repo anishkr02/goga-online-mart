@@ -80,6 +80,22 @@ head?: never;
 patch?: never;
 trace?: never;
 };
+"/driver/availability": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverAvailability"];
+put: operations["putDriverAvailability"];
+post?: never;
+delete: operations["deleteDriverAvailability"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
 "/driver/register": {
 parameters: {
 query?: never;
@@ -1408,6 +1424,100 @@ roles: ("customer" | "seller" | "driver")[];
 };
 401: components["responses"]["Error401"];
 403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverAvailability: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+status: "pending" | "approved" | "suspended" | "removed";
+vehicleType: string;
+bagCapacity: number;
+emailVerified: boolean;
+online: boolean;
+maxAgeSeconds: number;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putDriverAvailability: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+lat: number;
+lng: number;
+accuracyM: number;
+capturedAt: string;
+mocked: false;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+online: boolean;
+expiresAt: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteDriverAvailability: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+online: boolean;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
 429: components["responses"]["Error429"];
 500: components["responses"]["Error500"];
 };

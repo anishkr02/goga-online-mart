@@ -19,7 +19,7 @@
 | 11 | 4 | Admin operations | [Admin access](../backend/ADMIN_ACCESS.md) and [operational APIs](../backend/ADMIN_OPERATIONS.md) implemented. Driver verification, claims execution and settlement remain separate. |
 | 12 | 4 | OpenAPI | [OpenAPI 3.1, local Swagger UI and TypeScript client generation](../backend/OPENAPI.md) implemented. |
 | 13 | 4 | Web integration | [Local Stage 4G flows](../CONNECTED.md) tested with synthetic data. Cashfree sandbox validation remains open. |
-| 14 | 5 | Driver client | Build Expo availability, offers, pickup and delivery screens. |
+| 14 | 5 | Driver client | [Expo driver availability](../driver-app/README.md) implemented. Verify GPS on a device. Offers, pickup and delivery remain. |
 | 15 | 5, 6 | Dispatch and batching | Test competing acceptances, timers, capacity and detours. |
 | 16 | 6, 7 | Rewards and settlements | Verify limits, claims and a complete payout cycle against the ledger. |
 | 17 | 8 | End-to-end verification | Rehearse success, partial rejection, lost callback and failed delivery. |
@@ -27,7 +27,7 @@
 
 ## Next milestone
 
-Start the Stage 5 driver client and agree on dispatch endpoints. Keep the local web checkout available for rehearsing pickup scenarios.
+Validate foreground GPS on a test device. Next, build Stage 5B trip offers and atomic acceptance with expiry and competing driver tests. Keep the local web checkout available for pickup scenarios.
 
 ## Release checks
 

@@ -26,6 +26,21 @@ export const routes = [
     "DeviceBearer"
   ],
   [
+    "GET",
+    "/driver/availability",
+    "DeviceBearer"
+  ],
+  [
+    "PUT",
+    "/driver/availability",
+    "DeviceBearer"
+  ],
+  [
+    "DELETE",
+    "/driver/availability",
+    "DeviceBearer"
+  ],
+  [
     "POST",
     "/driver/register",
     "DeviceBearer"

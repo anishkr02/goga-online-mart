@@ -11,7 +11,7 @@ NijoMart connects households in Gogamukh, Dhemaji, Assam with neighbourhood shop
 For example, if a stationery shop declines its items while a grocer accepts, the backend releases the stationery stock and refunds those items. The grocery order stays open. If every shop declines, the customer gets the remaining balance back, including fees.
 
 > **Development snapshot · 17 December 2026**  
-> Stage 4G · 11 migrations · 158 backend tests in 21 suites. [Run the connected local demo](CONNECTED.md). External services were simulated.
+> Stage 5A · 12 migrations · 162 backend tests in 21 suites. [Run the connected local demo](CONNECTED.md). External services were simulated.
 
 ## Who builds what
 
@@ -19,7 +19,7 @@ For example, if a stationery shop declines its items while a grocer accepts, the
 |---|---|---|
 | Customer web | Bishnu | Local catalogue, cart, delivery windows, checkout and payment status. |
 | Seller web | Avinay | Shop setup, products, inventory and order handling |
-| Driver mobile | Anish | Authentication APIs exist. Expo app and dispatch are planned. |
+| Driver mobile | Anish | [Expo sign-in and availability](driver-app/README.md). Offers, pickup and delivery are next. |
 | Admin web | Anish | Local authenticator login, dashboard and shop review. |
 | Shared backend | Anish | Authentication, pricing, orders, payments, refunds and database |
 
@@ -31,7 +31,7 @@ The target design gives each client the same API. Solid lines show backend conne
 flowchart TD
   C[Customer web] --> B[Next.js local bridge]
   S[Seller web] --> B
-  D[Driver app] -.-> API
+  D[Driver app] --> API
   A[Admin web] --> B
   B --> API[Fastify API]
   API --> Services[TypeScript services]

@@ -1,3 +1,4 @@
+import { locationSchema } from '../src/routes/availability.js';
 import { z } from 'zod';
 import * as auth from '../src/routes/auth.js';
 import * as driver from '../src/routes/driver.js';
@@ -90,6 +91,14 @@ route(
   device,
   obj({ userId: id, roles: list(z.enum(['customer', 'seller', 'driver'])) }),
 );
+const driverSession = 'Device session after driver password or PIN login';
+route('get /driver/availability', 'Read this device’s driver status', driverSession,
+  obj({ status: z.enum(['pending','approved','suspended','removed']), vehicleType: str,
+    bagCapacity:n, emailVerified:bool, online:bool, maxAgeSeconds:n }));
+route('put /driver/availability', 'Go online or refresh a current GPS fix', driverSession,
+  obj({ online: bool, expiresAt: time }), { body:locationSchema, errors:[403,409],
+    note:'Requires verified email and driver approval. Send a fresh, non-mocked fix before expiry.' });
+route('delete /driver/availability', 'Stop sharing location from this device', driverSession, obj({ online: bool }));
 route('post /driver/register', 'Apply as a driver after phone verification', device, ok, {
   body: driver.registerBodySchema,
   note: 'Use 8–128 characters with uppercase, lowercase, a digit and a special character. Exclude your phone digits. Verify your email after registration.',

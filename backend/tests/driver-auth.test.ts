@@ -196,6 +196,118 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     });
   }
 
+  const availability = (token: string, method: 'GET' | 'PUT' | 'DELETE', payload?: object) =>
+    app.inject({
+      method,
+      url: '/driver/availability',
+      headers: { authorization: 'Bearer ' + token },
+      ...(payload ? { payload } : {}),
+    });
+  const point = () => ({
+    lat: 27.5,
+    lng: 94.5,
+    accuracyM: 10,
+    mocked: false,
+    capturedAt: new Date(nowMs).toISOString(),
+  });
+  const readyDriver = () =>
+    createUser({
+      phone: '+919000004706',
+      email: 'driver@example.test',
+      emailVerified: true,
+      password: PASSWORD,
+      driverStatus: 'approved',
+    });
+
+  it('requires driver credentials, verified email and approval before accepting GPS', async () => {
+    const user = await createUser({
+      phone: '+919000004706',
+      email: 'driver@example.test',
+      password: PASSWORD,
+      driverStatus: 'pending',
+    });
+    expect((await availability(user.token, 'GET')).statusCode).toBe(401);
+    const { token } = (await login(user.phone, PASSWORD)).json();
+    expect((await availability(token, 'GET')).json()).toMatchObject({
+      status: 'pending',
+      online: false,
+      emailVerified: false,
+    });
+    expect((await availability(token, 'PUT', point())).statusCode).toBe(403);
+    await db.pool.query("UPDATE driver_profiles SET status='approved' WHERE user_id=$1", [user.id]);
+    expect((await availability(token, 'PUT', point())).statusCode).toBe(403);
+    await db.pool.query('UPDATE users SET email_verified_at=now() WHERE id=$1', [user.id]);
+    expect((await availability(token, 'PUT', point())).statusCode).toBe(200);
+    await db.pool.query("UPDATE driver_profiles SET status='suspended' WHERE user_id=$1", [user.id]);
+    expect((await availability(token, 'PUT', point())).statusCode).toBe(403);
+  });
+
+  it('rejects malformed, mocked, stale, future and out-of-order fixes and expires online status', async () => {
+    const user = await readyDriver();
+    const { token } = (await login(user.phone, PASSWORD)).json();
+    const old = point();
+    for (const patch of [
+      { mocked: true },
+      { lat: 95 },
+      { lng: -181 },
+      { accuracyM: -1 },
+      { driverId: user.id },
+      { capturedAt: new Date(nowMs - 61000).toISOString() },
+      { capturedAt: new Date(nowMs + 5000).toISOString() },
+    ])
+      expect((await availability(token, 'PUT', { ...old, ...patch })).statusCode).toBe(400);
+    nowMs += 1000;
+    expect((await availability(token, 'PUT', point())).statusCode).toBe(200);
+    expect((await availability(token, 'PUT', old)).statusCode).toBe(409);
+    const status = (await availability(token, 'GET')).json();
+    expect(status).toMatchObject({
+      online: true,
+      vehicleType: 'bike',
+      bagCapacity: 3,
+      maxAgeSeconds: 60,
+    });
+    expect(status).not.toHaveProperty('lat');
+    nowMs += 61000;
+    expect((await availability(token, 'GET')).json().online).toBe(false);
+    expect((await availability(token, 'PUT', point())).statusCode).toBe(200);
+    expect((await availability(token, 'DELETE')).statusCode).toBe(200);
+    expect((await availability(token, 'DELETE')).statusCode).toBe(200);
+    expect((await db.pool.query('SELECT * FROM driver_locations_current')).rowCount).toBe(0);
+  });
+
+  it('only clears the current device location on logout and isolates a second device', async () => {
+    const user = await readyDriver();
+    const { token } = (await login(user.phone, PASSWORD)).json();
+    const other = (await login(user.phone, PASSWORD, 'another-driver-device')).json().token;
+    await availability(token, 'PUT', point());
+    await availability(other, 'DELETE');
+    expect((await availability(token, 'GET')).json().online).toBe(true);
+    await app.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { authorization: 'Bearer ' + token },
+    });
+    expect((await db.pool.query('SELECT * FROM driver_locations_current')).rowCount).toBe(0);
+    expect((await availability(token, 'GET')).statusCode).toBe(401);
+  });
+
+  it('a phone OTP on a previously authenticated driver device cannot inherit driver access', async () => {
+    const user = await readyDriver();
+    const { token } = (await login(user.phone, PASSWORD)).json();
+    await availability(token, 'PUT', point());
+    await app.inject({ method: 'POST', url: '/auth/otp/request', payload: { phone: user.phone } });
+    const otp = (
+      await app.inject({
+        method: 'POST',
+        url: '/auth/otp/verify',
+        payload: { phone: user.phone, deviceId: 'driver-device-1', code: sms.sent[0]!.code },
+      })
+    ).json();
+    expect(otp.token).toBeTruthy();
+    expect((await availability(otp.token, 'PUT', point())).statusCode).toBe(403);
+    expect((await db.pool.query('SELECT * FROM driver_locations_current')).rowCount).toBe(0);
+  });
+
   it('enforces every password rule and stores an Argon2id hash', async () => {
     const user = await createUser({ phone: '+919876543201' });
     const invalidPasswords = [
@@ -817,3 +929,4 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     expect(state.rows[0]!.password_hash).toBe(original.rows[0]!.password_hash);
   });
 });
+

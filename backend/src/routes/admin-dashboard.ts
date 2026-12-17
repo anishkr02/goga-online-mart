@@ -1,3 +1,5 @@
+import { onlineSql } from './availability.js';
+import type { SettingsService } from '../services/settings.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { adminGuard } from '../middleware/admin.js';
@@ -7,6 +9,7 @@ export function registerDashboard(
   pool: Pool,
   pepper: string,
   clock: () => number,
+  settings: SettingsService,
 ) {
   app.get(
     '/admin/dashboard',
@@ -17,11 +20,12 @@ export function registerDashboard(
       const finance = roles.includes('super') || roles.includes('finance');
       const support = operations || roles.includes('support');
       const asOf = new Date(clock());
+      const maxAge = await settings.getPositiveIntSetting('dispatch.location_max_age_seconds');
       // One snapshot. Date boundaries follow the marketplace timezone, independent of server timezone.
       const {
         rows: [data],
       } = await pool.query(
-        `WITH bounds AS (SELECT $1::timestamptz AS stop,
+        `WITH bounds AS (SELECT $1::timestamptz AS stop, $5::timestamptz AS oldest,
  date_trunc('day',$1::timestamptz,'Asia/Kolkata') AS start)
  SELECT
  (SELECT count(*)::int FROM orders WHERE placed_at BETWEEN start AND stop) AS placed,
@@ -34,15 +38,14 @@ export function registerDashboard(
  'pendingFines',(SELECT count(*) FROM shop_fines WHERE status='pending'),
  'driversPending',(SELECT count(*) FROM driver_profiles WHERE status='pending'),
  'driversOnlineRecent',(SELECT count(*) FROM driver_profiles d JOIN users u ON u.id=d.user_id
- JOIN driver_locations_current l ON l.driver_id=d.user_id WHERE d.status='approved' AND u.is_active AND u.deleted_at IS NULL
- AND l.is_online AND NOT l.is_mock AND l.updated_at BETWEEN stop-interval '60 seconds' AND stop)) END AS operations,
+ JOIN driver_locations_current l ON l.driver_id=d.user_id JOIN device_sessions ds ON ds.id=l.session_id WHERE ${onlineSql})) END AS operations,
  CASE WHEN $4 THEN json_build_object(
  'grossCapturedTodayPaise',(SELECT coalesce(sum(amount_paise),0)::text FROM payments WHERE captured_at BETWEEN start AND stop AND status IN ('captured','refunded')),
  'pendingRefunds',(SELECT count(*) FROM refunds WHERE status IN ('requested','approved','processing')),
  'failedRefunds',(SELECT count(*) FROM refunds WHERE status='failed'),
  'pendingRefundPaise',(SELECT coalesce(sum(amount_paise),0)::text FROM refunds WHERE status IN ('requested','approved','processing')),
  'readyPayouts',(SELECT count(*) FROM payouts WHERE status='ready')) END AS finance FROM bounds`,
-        [asOf, support, operations, finance],
+        [asOf, support, operations, finance, new Date(+asOf - maxAge * 1000)],
       );
       return {
         asOf,
