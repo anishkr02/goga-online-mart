@@ -39,6 +39,22 @@ describe('Phone OTP auth flow (real Postgres)', () => {
     await db.cleanup();
   });
 
+  it('revokes only the current device on logout', async () => {
+    const phone = '+919876540001';
+    const login = async (deviceId: string) => {
+      await app.inject({ method: 'POST', url: '/auth/otp/request', payload: { phone } });
+      const result = await app.inject({ method: 'POST', url: '/auth/otp/verify',
+        payload: { phone, code: sms.sent.at(-1)!.code, deviceId } });
+      return { authorization: 'Bearer ' + result.json().token };
+    };
+    const first = await login('device-one');
+    nowMs += 61000;
+    const second = await login('device-two');
+    expect((await app.inject({ method: 'POST', url: '/auth/logout', headers: first })).statusCode).toBe(200);
+    expect((await app.inject({ url: '/auth/me', headers: first })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/auth/me', headers: second })).statusCode).toBe(200);
+  });
+
   it('stores OTP and session token ONLY as hashes and logs in via /auth/otp/verify', async () => {
     const reqRes = await app.inject({
       method: 'POST',
@@ -310,3 +326,4 @@ describe('Phone OTP auth flow (real Postgres)', () => {
     }
   });
 });
+

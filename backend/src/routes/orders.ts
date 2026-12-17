@@ -1,3 +1,4 @@
+import { windowRules, windowsOn } from '../services/windows.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -37,6 +38,22 @@ export function registerOrderRoutes(
     new QuoteService(deps.pool, deps.settings, undefined, deps.nowFn),
     deps.nowFn,
   );
+
+  app.get('/delivery/windows', { preHandler: [requireCustomer] }, async (_request, reply) => {
+    const rules = await windowRules(deps.settings);
+    const days = await deps.settings.getPositiveIntSetting('orders.slot_max_days_ahead');
+    const now = deps.nowFn();
+    const day = 86_400_000;
+    const slots = [];
+    for (let i = 0; i <= days; i++) {
+      for (const { start, end } of windowsOn(new Date(now + i * day), rules)) {
+        if (+start < now + rules.cutoff * 60_000 || +start > now + days * day) continue;
+        if (+end - +start > rules.maxMinutes * 60_000) continue;
+        slots.push({ slotStart: start.toISOString(), slotEnd: end.toISOString() });
+      }
+    }
+    return reply.header('Cache-Control', 'no-store').send({ slots });
+  });
 
   app.post('/orders', { preHandler: [requireCustomer] }, async (request, reply) => {
     const key = keySchema.parse(request.headers['idempotency-key']);

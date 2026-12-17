@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Blueprint](BLUEPRINT.md) · [API reference](API_REFERENCE.md)
 
-**16 December 2026.** Stages follow the project plan. The numbers in the first column identify individual work areas. Implemented refers to backend behaviour at the tested checkpoint. A feature still needs its relevant client and external checks before pilot use.
+**17 December 2026.** Stages follow the project plan. The numbers in the first column identify individual work areas. Implemented refers to backend behaviour at the tested checkpoint. A feature still needs its relevant client and external checks before pilot use.
 
 | # | Stage | Area | Status and next evidence |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 | 10 | 4 | Customer catalogue | [Catalogue APIs](../backend/CATALOGUE.md) implemented. Validate with customer web and pilot data. |
 | 11 | 4 | Admin operations | [Admin access](../backend/ADMIN_ACCESS.md) and [operational APIs](../backend/ADMIN_OPERATIONS.md) implemented. Driver verification, claims execution and settlement remain separate. |
 | 12 | 4 | OpenAPI | [OpenAPI 3.1, local Swagger UI and TypeScript client generation](../backend/OPENAPI.md) implemented. |
-| 13 | 4 | Web integration | Exercise customer, seller and admin flows against the same API. |
+| 13 | 4 | Web integration | [Local Stage 4G flows](../CONNECTED.md) tested with synthetic data. Cashfree sandbox validation remains open. |
 | 14 | 5 | Driver client | Build Expo availability, offers, pickup and delivery screens. |
 | 15 | 5, 6 | Dispatch and batching | Test competing acceptances, timers, capacity and detours. |
 | 16 | 6, 7 | Rewards and settlements | Verify limits, claims and a complete payout cycle against the ledger. |
@@ -27,7 +27,7 @@
 
 ## Next milestone
 
-Connect customer, seller and admin clients to the shared backend. Start with the public catalogue, test a multi-shop quote and confirm that device and admin sessions stay separate.
+Start the Stage 5 driver client and agree on dispatch endpoints. Keep the local web checkout available for rehearsing pickup scenarios.
 
 ## Release checks
 

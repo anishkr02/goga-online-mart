@@ -1,11 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
-import { MarketplaceProvider } from "@/lib/store";
-import RoleSwitcherBar from "@/components/navigation/RoleSwitcherBar";
-import Header from "@/components/navigation/Header";
-import Footer from "@/components/navigation/Footer";
-import BottomNav from "@/components/navigation/BottomNav";
-import FloatingCartBar from "@/components/navigation/FloatingCartBar";
+import MarketplaceFrame from "@/components/navigation/MarketplaceFrame";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -34,14 +29,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col bg-[#FFFDF8] text-charcoal-900 selection:bg-[#F5D061] selection:text-forest-950 antialiased overflow-x-clip">
-        <MarketplaceProvider>
-          <RoleSwitcherBar />
-          <Header />
-          <main className="flex-1 pb-24 md:pb-0">{children}</main>
-          <Footer />
-          <FloatingCartBar />
-          <BottomNav />
-        </MarketplaceProvider>
+        <MarketplaceFrame>{children}</MarketplaceFrame>
       </body>
     </html>
   );
