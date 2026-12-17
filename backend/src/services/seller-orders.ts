@@ -1,3 +1,4 @@
+import {depart} from './fulfilment.js';
 import { checkShopDecision } from './shop-review-policy.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
@@ -214,6 +215,7 @@ export class SellerOrders {
         reason,
       ]);
       await releaseOrderStock(c, r.order_id, id);
+      await depart(c,r.order_id);
       const last = await c.query(
         `UPDATE orders SET status='cancelled',cancelled_at=$2,cancel_reason='All shops rejected'
  WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM shop_orders WHERE order_id=$1 AND status NOT IN ('rejected','cancelled'))`,

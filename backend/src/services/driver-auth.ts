@@ -134,7 +134,7 @@ export class DriverAuthService {
 
       await client.query(
         `UPDATE "users"
-         SET "email" = $2, "full_name" = $3, "password_hash" = $4, "password_set_at" = $5
+         SET "email" = $2, "email_verified_at" = NULL, "full_name" = $3, "password_hash" = $4, "password_set_at" = $5
          WHERE "id" = $1`,
         [input.userId, normalizedEmail, input.fullName.trim(), passwordHash, now],
       );

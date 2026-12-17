@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import {
   AppState,
+  Alert,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -290,6 +291,8 @@ function Desk({ session, exit }: { session: api.Session; exit: () => void }) {
         While online, NijoMart updates your location for dispatch. Leaving this app stops sharing.
         If the network drops, your last update expires after {profile?.maxAgeSeconds ?? 60} seconds.
       </Text>
+      {ready && <Trips token={token} online={state === 'online'} />}
+      {profile && <DriverAccount token={token}/>}
       <Button quiet title="Sign out" onPress={signOut} disabled={busy} />
     </>
   );
@@ -347,3 +350,242 @@ const s = StyleSheet.create({
   quiet: { backgroundColor: '#EEF3EC' },
   btnText: { color: 'white', fontWeight: '700', fontSize: 16 },
 });
+
+function Trips({ token, online }: { token: string; online: boolean }) {
+  const [data, setData] = useState<api.Work>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const [code, setCode] = useState('');
+  const [revision, reload] = useState(0);
+  const trip = data?.active;
+  useEffect(() => {
+    let live = true,
+      loading = false;
+    async function update() {
+      if (loading || AppState.currentState !== 'active') return;
+      loading = true;
+      try {
+        const next = await api.work(token);
+        if (live) setData(next);
+      } catch (e) {
+        if (live) {
+          setError(explain(e));
+          setData(undefined);
+        }
+      } finally {
+        loading = false;
+      }
+    }
+    void update();
+    const poll = setInterval(() => {
+      if (online || trip || !data) void update();
+    }, 4000);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      live = false;
+      clearInterval(tick);
+      clearInterval(poll);
+    };
+  }, [token, online, revision, trip?.id, !!data]);
+  async function run(action: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      setCode('');
+    } catch (e) {
+      setError(explain(e));
+    } finally {
+      setBusy(false);
+      reload((x) => x + 1);
+    }
+  }
+  const money = (p: string) => '₹' + (Number(p) / 100).toFixed(2);
+  return (
+    <View style={s.card}>
+      <Text style={s.heading}>{trip ? 'Current trip' : 'Delivery offers'}</Text>
+      {!!error && <Text style={s.error}>{error}</Text>}
+      {data && <Text style={s.note}>Delivery earnings · {money(data.earnedPaise)}</Text>}
+      {trip ? (
+        <>
+          <Text style={s.label}>Estimated pay · {money(trip.payPaise)}</Text>
+ {trip.status==='assigned'&&trip.respondBy&&<><Text style={s.note}>Check in by {new Date(trip.respondBy).toLocaleTimeString()} or refresh location to keep this trip.</Text>
+ <Button title="I’m still on this trip" disabled={busy} onPress={()=>void run(()=>api.tripAction(token,trip.id,'check-in'))}/></>}
+ {trip.stops.some(stop=>stop.kind==='dropoff'&&stop.ready)&&(trip.reported?<Text style={s.note}>Customer unavailable report sent for review.</Text>:trip.arrivedAt?<><Text style={s.note}>Arrived at {new Date(trip.arrivedAt).toLocaleTimeString()}. Wait 10 minutes before reporting.</Text>
+ <Button quiet title="Report unavailable customer" disabled={busy} onPress={()=>void run(()=>api.tripAction(token,trip.id,'unavailable'))}/></>:<Button quiet title="Mark arrival at customer pin" disabled={busy} onPress={()=>void run(()=>api.tripAction(token,trip.id,'arrive'))}/>)}
+          {trip.stops.map((stop) => (
+            <View key={stop.id} style={{ gap: 8 }}>
+              <Text style={s.kicker}>{stop.kind.toUpperCase()}</Text>
+              <Text style={s.label}>{stop.label}</Text>
+              <Text style={s.note}>
+                {stop.lat}, {stop.lng}
+              </Text>
+              {stop.kind === 'pickup' ? (
+                <Button
+                  title={stop.ready ? 'Confirm pickup' : 'Waiting for shop'}
+                  disabled={!stop.ready || busy}
+                  onPress={() =>
+                    Alert.alert('Have you collected the items?', stop.label, [
+                      { text: 'Back' },
+                      {
+                        text: 'Collected',
+                        onPress: () => void run(() => api.pickup(token, stop.id)),
+                      },
+                    ])
+                  }
+                />
+              ) : stop.ready ? (
+                <>
+                  <Text style={s.note}>Enter the customer’s six digits at handover.</Text>
+                  <TextInput
+                    style={s.input}
+                    accessibilityLabel="Delivery code"
+                    keyboardType="number-pad"
+                    value={code}
+                    maxLength={6}
+                    onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+                  />
+                  <Button
+                    title="Confirm delivery"
+                    disabled={busy || code.length !== 6}
+                    onPress={() => void run(() => api.deliver(token, trip.id, code))}
+                  />
+                </>
+              ) : (
+                <Text style={s.note}>Collect all pickups first.</Text>
+              )}
+            </View>
+          ))}
+          {trip.status === 'assigned' && (
+            <Button
+              quiet
+              title="Release trip"
+              disabled={busy}
+              onPress={() =>
+                Alert.alert('Release this trip?', 'It will be offered to another driver.', [
+                  { text: 'Keep' },
+                  { text: 'Release', onPress: () => void run(() => api.release(token, trip.id)) },
+                ])
+              }
+            />
+          )}
+        </>
+      ) : online ? (
+        <>
+          {data?.offers.length === 0 && <Text style={s.note}>Waiting for nearby orders…</Text>}
+          {data?.offers.map((f) => {
+            const secs = Math.ceil((Date.parse(f.expiresAt) - now) / 1000);
+            return (
+              <View key={f.id} style={{ gap: 8 }}>
+                <Text style={s.label}>
+                  {money(f.payPaise)} · {f.kind.replace('_', ' ')}
+                </Text>
+                <Text style={s.note}>
+                  {f.bags} bag units · {(f.distanceM / 1000).toFixed(1)} km order distance
+                </Text>
+                <Button
+                  disabled={busy || secs <= 0}
+                  title={secs > 0 ? 'Accept · ' + secs + 's' : 'Expired'}
+                  onPress={() => void run(() => api.offer(token, f.id, 'accept'))}
+                />
+                <Button
+                  quiet
+                  disabled={busy || secs <= 0}
+                  title="Decline"
+                  onPress={() => void run(() => api.offer(token, f.id, 'reject'))}
+                />
+              </View>
+            );
+          })}
+        </>
+      ) : (
+        <Text style={s.note}>Go online to receive offers.</Text>
+      )}
+    </View>
+  );
+}
+
+function DriverAccount({token}:{token:string}){
+ const [tab,select]=useState('Summary'),[revision,refresh]=useState(0),[offset,move]=useState(0);
+ const [data,set]=useState<Awaited<ReturnType<typeof api.dashboard>>>();
+ const [review,showReview]=useState<Awaited<ReturnType<typeof api.verification>>>();
+ const [history,trips]=useState<Awaited<ReturnType<typeof api.history>>>([]);
+ const [tickets,help]=useState<Awaited<ReturnType<typeof api.tickets>>>([]);
+ const [message,write]=useState(''),[error,fail]=useState(''),[busy,lock]=useState(false);
+ const [penalty,choose]=useState('');
+ useEffect(()=>{
+ let live=true;fail('');
+ async function load(){
+ const result=await api.dashboard(token);
+ if(live)set(result);
+ if(__DEV__&&(tab==='Profile'||tab==='Summary')){const v=await api.verification(token);if(live)showReview(v)}
+ if(tab==='History'){const h=await api.history(token,offset);if(live)trips(h)}
+ if(tab==='Help'){const t=await api.tickets(token);if(live)help(t)}
+ }
+ void load().catch(e=>{if(live)fail(explain(e))});
+ return ()=>{live=false}
+ },[tab,offset,revision,token]);
+ const money=(value:string)=>'₹'+(Number(value)/100).toFixed(2);
+ const p=data?.profile;
+ async function submit(){
+ lock(true);
+ try{if(penalty)await api.explainPenalty(token,penalty,message.trim());else await api.support(token,message.trim());
+ choose('');write('');refresh(x=>x+1)}catch(e){fail(explain(e))}finally{lock(false)}
+ }
+ return <View style={s.card}>
+ <Text style={s.heading}>My account</Text>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+ {['Summary','History','Earnings','Profile','Help'].map(t=><Pressable key={t} accessibilityRole="button" accessibilityState={{selected:t===tab}} disabled={busy} onPress={()=>{select(t);choose('');write('')}} style={{backgroundColor:t===tab?'#174939':'#EDF2EC',borderRadius:18,padding:10}}><Text style={{color:t===tab?'white':'#174939'}}>{t}</Text></Pressable>)}
+ </View>
+ {!!error&&<Text style={s.error}>{error}</Text>}
+ {review?.profile.documents.filter(d=>d.alert).map(d=><Text key={d.id} style={s.error}>{d.type.replace(/_/g,' ')} · {d.alert} · {d.expiry}</Text>)}
+ {tab==='Profile'&&review&&<>
+ <Text style={s.label}>Review · {review.profile.state}</Text>
+ {!!review.profile.note&&<Text style={s.note}>{review.profile.note}</Text>}
+ <Text style={s.note}>Demo payout check · {review.payout?.verifiedAt?'Verified':review.payout?.failed?'Failed':review.payout?'Pending':'Not set'}</Text>
+ <Text style={s.note}>Use the local Driver desk to submit fictional documents or change your test destination.</Text>
+ </>}
+ {tab==='Summary'&&p&&data&&<>
+ <Text style={s.heading}>{money(data.totals.today)} today · IST</Text>
+ <Text style={s.label}>{money(data.totals.week)} in 7 days</Text>
+ <Text style={s.note}>{p.completed} delivered · {p.rating?p.rating+' ★ ('+p.ratings+')':'No ratings yet'}</Text>
+ <Text style={s.note}>{p.cancellations} late cancellations in 7 days</Text>
+ {!!p.lowerPriorityUntil&&Date.parse(p.lowerPriorityUntil)>Date.now()&&<Text style={s.error}>Reduced priority until {new Date(p.lowerPriorityUntil).toLocaleString()}</Text>}</>}
+ {tab==='Profile'&&p&&data&&<>
+ <Text style={s.label}>{p.name||'Driver'} · {p.status}</Text><Text style={s.note}>{p.phone} · {p.email} {p.emailVerified?'(verified)':''}</Text>
+ <Text style={s.label}>{p.vehicle} · {p.registration||'No registration recorded'} · {p.capacity} bag units</Text>
+ <Text style={s.kicker}>DOCUMENTS</Text>
+ {data.documents.length===0&&<Text style={s.note}>No documents on file.</Text>}
+ {data.documents.map((d,i)=><Text key={i} style={s.note}>{d.type} · {d.verifiedAt?'Verified':'Pending'}</Text>)}</>}
+ {tab==='History'&&<>
+ {history.length===0&&<Text style={s.note}>No more trips.</Text>}
+ {history.map(h=><View key={h.id}><Text style={s.label}>{h.kind.replace('_',' ')} · {h.status} · {money(h.earned)}</Text><Text style={s.note}>{h.assignedAt&&new Date(h.assignedAt).toLocaleDateString()} · {h.reason||h.id}</Text></View>)}
+ {offset>0&&<Button quiet title="Previous" onPress={()=>move(offset-10)}/>}
+ {history.length===10&&<Button quiet title="Next" onPress={()=>move(offset+10)}/>}</>}
+ {tab==='Earnings'&&data&&<>
+ <Text style={s.heading}>{money(data.totals.lifetime)} net entries</Text>
+ <Text style={s.note}>{money(data.totals.unbatched)} awaiting a payout batch</Text>
+ {data.ledger.map(e=><Text style={s.label} key={e.id}>{new Date(e.createdAt).toLocaleDateString()} · {e.kind} · {money(e.amount)}</Text>)}
+ <Text style={s.kicker}>PAYOUTS</Text>
+ {!data.payouts.length&&<Text style={s.note}>No payouts yet.</Text>}
+ {data.payouts.map(e=><View key={e.id}>
+ <Text style={s.label}>{e.simulated?'Simulation · ':''}{new Date(e.cutoff).toLocaleDateString()} · {e.status} · {money(e.net)}</Text>
+ <Text style={s.note}>Gross {money(e.gross)} · Deductions {money(e.deductions)}</Text>
+ {e.due&&<Text style={s.note}>Target · {new Date(e.due).toLocaleString()}</Text>}
+ {e.lines.map(l=><Text style={s.note} key={l.id}>{l.kind} {l.trip?.slice(0,8)} · {money(l.amount)}</Text>)}
+ {e.reference&&<Text style={s.note}>{e.reference}</Text>}
+ </View>)}
+ <Text style={s.kicker}>PENALTIES</Text>
+ {!data.penalties.length&&<Text style={s.note}>No penalties.</Text>}
+ {data.penalties.map(e=><View key={e.id}><Text style={s.note}>{money(e.amount)} · {e.status} {e.explanation}</Text>
+ {e.status==='proposed'&&<Button quiet title="Explain this penalty" onPress={()=>{choose(e.id);write('')}}/>}</View>)}</>}
+ {(tab==='Help'||!!penalty)&&<>
+ <Text style={s.note}>{penalty?'Explanation for '+penalty:'Contact operations'} · 5–{penalty?500:1000} characters. Keep codes and bank details private.</Text>
+ <TextInput style={s.input} multiline accessibilityLabel="Message" value={message} maxLength={penalty?500:1000} onChangeText={write}/>
+ <Button title={penalty?'Submit explanation':'Send help request'} disabled={busy||message.trim().length<5} onPress={()=>void submit()}/></>}
+ {tab==='Help'&&tickets.map(t=><View key={t.id}><Text style={s.label}>{t.message}</Text><Text style={s.note}>{t.response||'Awaiting reply'}</Text></View>)}
+ <Button quiet title="Refresh account" onPress={()=>refresh(x=>x+1)}/>
+ </View>
+}

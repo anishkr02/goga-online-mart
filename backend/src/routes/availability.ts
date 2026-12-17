@@ -17,7 +17,10 @@ export const locationSchema = z
 
 // Shared by the driver's status and the admin counter. A stored fix alone
 // never proves a driver is still available.
-export const onlineSql = `d.status='approved' AND u.is_active AND u.deleted_at IS NULL
+export const currentDocuments = (driver:string,instant:string) =>
+ `NOT EXISTS (SELECT FROM driver_documents x WHERE x.driver_id=${driver} AND x.demo_image IS NOT NULL
+ AND (x.verified_at IS NULL OR x.expires_on<timezone('Asia/Kolkata',${instant}::timestamptz)::date))`;
+export const onlineSql = `d.status='approved' AND ${currentDocuments('d.user_id','stop')} AND u.is_active AND u.deleted_at IS NULL
  AND u.email_verified_at IS NOT NULL AND l.is_online AND NOT l.is_mock
  AND ds.user_id=d.user_id AND ds.revoked_at IS NULL AND ds.expires_at>stop
  AND ds.password_login_at IS NOT NULL AND l.updated_at > oldest AND l.updated_at <= stop`;
@@ -66,12 +69,12 @@ export function registerAvailability(
         `SELECT 1 FROM users u JOIN driver_profiles d ON d.user_id=u.id
        JOIN device_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND s.refresh_hash=$3
        AND u.is_active AND u.deleted_at IS NULL AND u.email_verified_at IS NOT NULL
-       AND d.status='approved' AND s.password_login_at IS NOT NULL AND s.revoked_at IS NULL
+       AND d.status='approved' AND (${currentDocuments('d.user_id','$4')} OR EXISTS(SELECT FROM trips WHERE driver_id=d.user_id AND status IN ('assigned','in_progress'))) AND s.password_login_at IS NOT NULL AND s.revoked_at IS NULL
        AND s.expires_at>$4 FOR UPDATE OF u,d,s`,
         [auth.userId, auth.sessionId, auth.tokenHash, new Date(clock())],
       );
       if (!check.rowCount)
-        throw new HttpError(403, 'Sign in as an approved, email-verified driver');
+        throw new HttpError(403, 'Check driver approval, email verification and document expiry.');
       const now = clock();
       const fix = Date.parse(point.capturedAt);
       if (!Number.isFinite(fix) || fix > now || now - fix >= age * 1000)

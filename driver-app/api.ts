@@ -57,3 +57,22 @@ export const publish = (token: string, fix: Fix) =>
   request<ResponseBody<'putDriverAvailability'>>(path, 'PUT', token, fix);
 export const offline = (token: string) => request(path, 'DELETE', token);
 export const logout = (token: string) => request('/auth/logout', 'POST', token);
+
+export type Work = ResponseBody<'getDriverWork'>;
+export const work = (token: string) => request<Work>('/driver/work', 'GET', token);
+export const offer = (token: string, id: string, action: 'accept' | 'reject') =>
+  request('/driver/offers/' + id + '/' + action, 'POST', token);
+export const pickup = (token: string, id: string) =>
+  request('/driver/stops/' + id + '/pickup', 'POST', token);
+export const release = (token: string, id: string) =>
+  request('/driver/trips/' + id + '/release', 'POST', token);
+export const deliver = (token: string, id: string, code: string) =>
+  request('/driver/trips/' + id + '/deliver', 'POST', token, { code });
+
+export const dashboard=(token:string)=>request<ResponseBody<'getDriverDashboard'>>('/driver/dashboard','GET',token);
+export const history=(token:string,offset:number)=>request<ResponseBody<'getDriverHistory'>>('/driver/history?limit=10&offset='+offset,'GET',token);
+export const tickets=(token:string)=>request<ResponseBody<'getDriverSupport'>>('/driver/support','GET',token);
+export const support=(token:string,message:string)=>request('/driver/support','POST',token,{topic:'other',message});
+export const explainPenalty=(token:string,id:string,explanation:string)=>request('/driver/penalties/'+id+'/explain','POST',token,{explanation});
+export const tripAction=(token:string,id:string,action:'check-in'|'arrive'|'unavailable')=>request('/driver/trips/'+id+'/'+action,'POST',token);
+export const verification=(token:string)=>request<ResponseBody<'getDriverVerification'>>('/driver/verification','GET',token);

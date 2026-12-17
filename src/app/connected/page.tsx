@@ -5,10 +5,10 @@ import { useState, useEffect } from "react";
 import { ShoppingBag, BookOpen, ShoppingBasket, Utensils, MapPin } from "lucide-react";
 import { AssameseHeritagePavilion } from "@/components/brand/AssameseMotifs";
 import { api, read, rupees } from "@/lib/nijomart/client";
-import { Login, useDevice, useLoad, Notice, form, field, Pager } from "./shared";
+import { Login, useAction, useDevice, useLoad, Notice, form, field, Pager } from "./shared";
 
 export type CartItem = { productId: string; qty: number };
-export type Pin = { lat: number; lng: number };
+export type Pin = { lat: number; lng: number; addressText?: string };
 export default function Market() {
   const { user } = useDevice();
   const [cart, setCart] = useState<CartItem[]>([]),
@@ -17,7 +17,44 @@ export default function Market() {
     [shop, setShop] = useState(""),
     [category, setCategory] = useState(""),
     [offset, setOffset] = useState(0);
-  const [pin, setPin] = useState({ lat: 27.5, lng: 94.5 });
+  const save = useAction();
+  const [info, tell] = useState("");
+  const [pin, setPin] = useState<Pin>({ lat: 27.5, lng: 94.5 });
+  function choose(point: Pin) {
+    setPin(point);
+    setOffset(0);
+    sessionStorage.setItem("nm.pin", JSON.stringify(point));
+  }
+  useEffect(() => {
+    const shopId = new URLSearchParams(location.search).get("shop");
+    if (shopId) setShop(shopId);
+  }, []);
+  useEffect(() => {
+    if (user === undefined) return;
+    let active = true;
+    const entry = JSON.parse(sessionStorage.getItem("nm.pin") || "null");
+    if (entry && (!entry.userId || entry.userId === user?.userId)) {
+      setPin({ lat: entry.lat, lng: entry.lng, addressText: entry.addressText });
+    } else if (user) {
+      void read(api.GET("/customer/addresses"))
+        .then((rows) => {
+          const a = rows.find((x) => x.isDefault);
+          if (active && a && !sessionStorage.getItem("nm.pin"))
+            setPin({ lat: Number(a.lat), lng: Number(a.lng), addressText: a.addressText });
+        })
+        .catch(() => {});
+    }
+    return () => { active = false };
+  }, [user]);
+  function saveItem(id: string, collection: "wishlist" | "later") {
+    void save.run(async () => {
+      await read(
+        api.PUT("/customer/saved/{id}", { params: { path: { id } }, body: { collection } }),
+      );
+      if (collection === "later") change(id, 0);
+      tell(collection === "later" ? "Saved for later" : "Added to wishlist");
+    });
+  }
   useEffect(() => {
     try {
       const items = JSON.parse(sessionStorage.getItem("nm.cart") || "[]");
@@ -38,11 +75,14 @@ export default function Market() {
     if (ready) sessionStorage.setItem("nm.cart", JSON.stringify(cart));
   }, [ready, cart]);
   const shops = useLoad(JSON.stringify(pin), () =>
-    read(api.GET("/catalogue/shops", { params: { query: { ...pin, limit: 50 } } })),
+    read(
+      api.GET("/catalogue/shops", { params: { query: { lat: pin.lat, lng: pin.lng, limit: 50 } } }),
+    ),
   );
   const categories = useLoad("categories", () => read(api.GET("/catalogue/categories")));
   const filter = {
-    ...pin,
+    lat: pin.lat,
+    lng: pin.lng,
     shopId: shop || undefined,
     categoryId: category || undefined,
     q: query || undefined,
@@ -85,10 +125,11 @@ export default function Market() {
               {shops.value?.deliveryArea?.inside === false ? " · Outside delivery area" : ""}
             </summary>
             <form
+              key={JSON.stringify(pin)}
               className="line"
               onSubmit={(e) => {
                 const d = form(e);
-                setPin({ lat: Number(d.get("lat")), lng: Number(d.get("lng")) });
+                choose({ lat: Number(d.get("lat")), lng: Number(d.get("lng")) });
                 setOffset(0);
               }}
             >
@@ -118,7 +159,49 @@ export default function Market() {
               </label>
               <button>Update pin</button>
             </form>
+            <button
+              className="quiet"
+              disabled={save.busy}
+              onClick={() =>
+                save.run(async () => {
+                  if (!navigator.geolocation)
+                    throw Error("Enter your pin manually. Location is unavailable.");
+                  const coords = await new Promise<GeolocationCoordinates>((ok, fail) =>
+                    navigator.geolocation.getCurrentPosition(
+                      (p) => ok(p.coords),
+                      () => fail(Error("Allow location access or enter coordinates manually.")),
+                      { enableHighAccuracy: true, timeout: 12000 },
+                    ),
+                  );
+                  choose({ lat: +coords.latitude.toFixed(6), lng: +coords.longitude.toFixed(6) });
+                })
+              }
+            >
+              Use my location
+            </button>
           </details>
+          <Notice text={save.error} />
+          {user && info && (
+            <a role="status" href="/connected/account">
+              {info} · View account
+            </a>
+          )}
+          {user && shop && (
+            <button
+              className="quiet"
+              disabled={save.busy}
+              onClick={() =>
+                save.run(async () => {
+                  await read(
+                    api.PUT("/customer/favourites/{id}", { params: { path: { id: shop } } }),
+                  );
+                  tell("Shop saved");
+                })
+              }
+            >
+              Save favourite shop
+            </button>
+          )}
           <form
             className="line"
             onSubmit={(e) => {
@@ -199,7 +282,35 @@ export default function Market() {
                   </div>
                   <small>{p.shop.name}</small>
                   <h3>{p.name}</h3>
-                  <p>{p.unitLabel}</p>
+                  <details
+                    onToggle={(e) => {
+                      if (user && e.currentTarget.open)
+                        void read(api.GET("/account/profile"))
+                          .then((profile) => {
+                            if (profile.trackViews)
+                              return read(
+                                api.PUT("/customer/recent/{id}", {
+                                  params: { path: { id: p.productId } },
+                                }),
+                              );
+                          })
+                          .catch(() => {});
+                    }}
+                  >
+                    <summary>{p.unitLabel} · Details</summary>
+                    <p>
+                      {p.description || p.category.name} · {p.stock.replaceAll("_", " ")}
+                    </p>
+                  </details>
+                  {user && (
+                    <button
+                      className="quiet"
+                      disabled={save.busy}
+                      onClick={() => saveItem(p.productId, "wishlist")}
+                    >
+                      ♡ Wishlist
+                    </button>
+                  )}
                   <div className="line spread">
                     <strong>{rupees(p.pricePaise)}</strong>
                     <button
@@ -258,6 +369,15 @@ export default function Market() {
                     </button>
                     {line && "pricePaise" in line && rupees(line.pricePaise * i.qty)}
                   </div>
+                  {user && line && "name" in line && (
+                    <button
+                      className="quiet"
+                      disabled={save.busy}
+                      onClick={() => saveItem(i.productId, "later")}
+                    >
+                      Save for later
+                    </button>
+                  )}
                   {line?.reason && <Notice text={line.reason} />}
                 </div>
               );

@@ -128,7 +128,9 @@ export function Connected({ children }: { children: React.ReactNode }) {
           <nav>
             {[
               ["/connected", "Market"],
+              ["/connected/account", "Account"],
               ["/connected/seller", "Seller"],
+              ["/connected/driver", "Driver"],
               ["/connected/admin", "Admin"],
             ].map(([href, title]) => (
               <Link aria-current={path === href ? "page" : undefined} key={href} href={href}>
@@ -149,6 +151,7 @@ export function Connected({ children }: { children: React.ReactNode }) {
                   }
                   sessionStorage.removeItem("nm.checkout." + me.value?.userId);
                   sessionStorage.removeItem("nm.cart");
+                  sessionStorage.removeItem("nm.pin");
                   me.refresh();
                   window.location.reload();
                 })
@@ -168,7 +171,7 @@ export function Connected({ children }: { children: React.ReactNode }) {
     </Device.Provider>
   );
 }
-export function Login() {
+export function Login({purpose="signup"}:{purpose?:"signup"|"driver_register"}={}) {
   const { refresh } = useDevice();
   const [digits, setDigits] = useState(6);
   const [phone, setPhone] = useState("");
@@ -182,7 +185,7 @@ export function Login() {
           if (!phone) {
             const value = field(data, "phone");
             const challenge = await read(
-              api.POST("/auth/otp/request", { body: { phone: value, purpose: "signup" } }),
+              api.POST("/auth/otp/request", { body: { phone: value, purpose } }),
             );
             setDigits(challenge.codeDigits ?? 6);
             setPhone(value);
@@ -195,7 +198,7 @@ export function Login() {
           }
           await read(
             api.POST("/auth/otp/verify", {
-              body: { phone, code: field(data, "code"), deviceId, purpose: "signup" },
+              body: { phone, code: field(data, "code"), deviceId, purpose },
             }),
           );
           refresh();

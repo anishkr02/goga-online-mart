@@ -296,7 +296,7 @@ export class QuoteService {
         ? customerZone.max_distance_window_m
         : customerZone.max_distance_on_demand_m;
     if (farthest.meters > maxDistance) {
-      throw new HttpError(422, 'Unable to quote this cart');
+      throw new HttpError(422, 'One or more shops are too far from this delivery pin. Check your pin or choose a closer shop.');
     }
 
     let itemsTotalPaise = 0n;

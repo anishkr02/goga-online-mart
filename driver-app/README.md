@@ -1,6 +1,6 @@
-# NijoMart Driver · Stage 5A
+# NijoMart Driver · Stage 5
 
-This Expo SDK 54 client signs in an existing driver, displays email and approval status, and shares GPS fixes while online in the foreground. Use synthetic accounts for local testing. Offers, trip assignment, pickup, proof of delivery and earnings are separate milestones. The legacy Next.js driver preview uses its own mock state.
+This Expo SDK 54 client signs in an existing driver, displays email and approval status, and shares GPS fixes while online in the foreground. Use synthetic accounts for local testing. Drivers can accept offers, confirm pickup and verify handover. Total delivery earnings exclude penalties and payout adjustments. The legacy Next.js driver preview uses its own mock state.
 
 ## Local setup on Windows
 
@@ -54,3 +54,20 @@ Only a random device identifier persists in SecureStore. The bearer lives in app
 ## Development checks
 
 Use `npm run typecheck` and `npx expo export --platform android --platform ios` from driver-app. The app imports types from the generated web schema. Run `npm run api:sync` from the repository root after changing API operations. Backend tests require a separate disposable PostgreSQL test database.
+
+## Single-order rehearsal
+
+Run migration 13 and restart the API. Use separate browser profiles for each role. Customer, seller and driver sessions share a cookie in one browser profile. Use synthetic orders, mock payments and the local development database. To test without Expo Go, connect the phone over USB, run `adb reverse tcp:3050 tcp:3000` and open http://127.0.0.1:3050/connected/driver in Chrome. Each browser check-in shares one location. Allow it to expire or go offline to stop receiving offers. A browser cannot verify whether a location is simulated.
+
+1. Place an on-demand order near the test driver and complete its mock payment. Keep checkout open.
+2. Check in as the driver. Paid on-demand orders enter dispatch immediately, even while shops are responding. Each shop must mark its order ready before pickup. Window orders need all remaining shops ready and open for dispatch 30 minutes before the slot.
+3. Accept an offer on the driver desk. Declining excludes the driver from later rounds on that trip. Releasing an assigned trip before pickup restarts dispatch for other drivers. Going offline alone leaves the assignment in place.
+4. Mark each shop ready. Confirm each pickup on the driver desk after collecting it. This commits the corresponding stock reservation.
+5. At handover, the customer selects **Show delivery code** on the order. The assigned driver enters the six digits. Codes last ten minutes. Five wrong tries lock the code until expiry. A successful confirmation closes the order and records one delivery credit.
+6. Operations and super admins can check **Live dispatch** and assign a currently eligible driver or restart an escalated search. Review expired delivery windows manually.
+
+### Local assumptions and limits
+
+The worker checks every three seconds. The nearest three eligible drivers get the first two minutes. All eligible drivers within the wider radius can then accept during minutes three and four. After four minutes the search escalates to operations. On-demand deadlines run from paid placement. Scheduled orders start when dispatch opens and stop at the slot end if earlier. Retries get a new clock. Keep location fresh throughout both rounds. Settings `dispatch.radius_m` and `dispatch.wide_radius_m` default to 3000 and 7000 estimated road metres from the first shop. A driver far from the demo shops will see no offers. Distance estimates use straight-line distance multiplied by 1.3. Each remaining shop at dispatch counts as one bag. Trips carry a single order and pickups use stable shop-order ID order. Cycle range includes travel to the first pickup.
+
+The driver must have an approved account, verified email, a driver session and fresh availability to accept. Pickup and completion need an authenticated assigned driver. They do not prove physical proximity. Automatic ghost detection, failed-delivery evidence, redelivery, penalty decisions, settlement, batching and routing optimisation remain future work. Browser checks and exported bundles do not verify physical Android or iOS behaviour.

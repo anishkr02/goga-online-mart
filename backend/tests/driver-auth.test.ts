@@ -179,6 +179,12 @@ describe('Driver registration and credential auth (real Postgres)', () => {
     expect(user.rows[0]?.phone_verified_at).not.toBeNull();
   });
 
+  it('does not inherit verification from the previous email during driver registration',async()=>{
+    const u=await createUser({phone:'+919000000810',email:'previous@example.test',emailVerified:true});
+    expect((await register(u,'current@example.test')).statusCode).toBe(200);
+    const row=(await db.pool.query('SELECT email,email_verified_at FROM users WHERE id=$1',[u.id])).rows[0];
+    expect(row).toEqual({email:'current@example.test',email_verified_at:null});
+  });
   async function login(phone: string, password: string, deviceId = 'driver-device-1') {
     return app.inject({
       method: 'POST',
