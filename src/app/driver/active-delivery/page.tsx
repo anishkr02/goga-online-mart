@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput } from "@/components/forms/GuidedInput";
 
 import React, { useState } from "react";
 import Link from "next/link";
@@ -156,16 +157,14 @@ export default function DriverActiveDeliveryPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <input
-                    type="text"
-                    maxLength={4}
-                    placeholder="e.g. 5821"
+                  <div><GuidedInput digits={4} required aria-label="Delivery OTP"
+                    hint="Enter the customer’s 4-digit delivery OTP." placeholder="0000"
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value)}
                     className="p-3 text-lg font-mono font-bold tracking-widest text-center rounded-xl border border-forest-800/30 w-36 focus:outline-none focus:ring-2 focus:ring-forest-800/30"
-                  />
+                  /></div>
                   <button
-                    onClick={handleVerifyOtp}
+                    disabled={otpInput.length !== 4} onClick={handleVerifyOtp}
                     className="flex-1 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-brand transition-all"
                   >
                     Verify & Confirm Handover

@@ -19,6 +19,7 @@ export interface RequestOtpInput {
 export interface RequestOtpResult {
   expiresInSeconds: number;
   resendAfterSeconds: number;
+  codeDigits: number;
 }
 
 export interface VerifyOtpInput {
@@ -109,6 +110,7 @@ export class OtpService {
       return {
         expiresInSeconds: expirySeconds,
         resendAfterSeconds: resendSeconds,
+        codeDigits: digits,
       };
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);

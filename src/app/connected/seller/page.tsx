@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput } from "@/components/forms/GuidedInput";
 import { useState } from "react";
 import { api, read, rupees, ApiError } from "@/lib/nijomart/client";
 import { useDevice, useLoad, useAction, form, field, Notice, Login, Pager } from "../shared";
@@ -77,20 +78,32 @@ function Desk() {
           <h2>Apply to sell</h2>
           <label>
             Shop name
-            <input name="name" minLength={2} required />
+            <GuidedInput
+              name="name"
+              minLength={2}
+              maxLength={80}
+              required
+              hint="Use 2–80 characters."
+            />
           </label>
           <label>
             Shop address
-            <input name="address" minLength={5} required />
+            <GuidedInput
+              name="address"
+              minLength={5}
+              maxLength={500}
+              required
+              hint="Use 5–500 characters."
+            />
           </label>
           <div className="line">
             <label>
-              Latitude
-              <input type="number" step="any" name="lat" required />
+              Latitude (−90 to 90)
+              <input type="number" step="any" name="lat" min={-90} max={90} required />
             </label>
             <label>
-              Longitude
-              <input type="number" name="lng" step="any" required />
+              Longitude (−180 to 180)
+              <input type="number" name="lng" min={-180} max={180} step="any" required />
             </label>
           </div>
           <button disabled={task.busy}>Submit application</button>
@@ -166,7 +179,13 @@ function Inventory() {
           <div className="line">
             <label>
               Product name
-              <input name="name" minLength={2} required />
+              <GuidedInput
+                name="name"
+                minLength={2}
+                maxLength={120}
+                required
+                hint="Use 2–120 characters."
+              />
             </label>
             <label>
               Category
@@ -181,16 +200,21 @@ function Inventory() {
           </div>
           <div className="line">
             <label>
-              Price (₹)
-              <input name="price" type="number" step="0.01" min=".01" required />
+              Price (₹0.01–10,00,000)
+              <input name="price" type="number" step="0.01" min=".01" max={1000000} required />
             </label>
             <label>
               Unit
-              <input name="unit" placeholder="500 g" />
+              <GuidedInput
+                maxLength={30}
+                hint="Optional · Up to 30 characters."
+                name="unit"
+                placeholder="500 g"
+              />
             </label>
             <label>
-              Initial stock
-              <input name="stock" type="number" min="0" defaultValue="0" required />
+              Initial stock (0–10,00,000)
+              <input name="stock" type="number" min="0" max={1000000} defaultValue="0" required />
             </label>
           </div>
           <button disabled={task.busy}>Create product</button>
@@ -231,13 +255,14 @@ function Inventory() {
                 }}
               >
                 <label>
-                  Price (₹)
+                  Price (₹0.01–10,00,000)
                   <input
                     name="price"
                     required
                     type="number"
                     step=".01"
                     min=".01"
+                    max={1000000}
                     defaultValue={p.pricePaise / 100}
                   />
                 </label>
@@ -267,6 +292,7 @@ function Inventory() {
                     required
                     type="number"
                     min={p.stock.reserved}
+                    max={1000000}
                     defaultValue={p.stock.onHand}
                   />
                 </label>

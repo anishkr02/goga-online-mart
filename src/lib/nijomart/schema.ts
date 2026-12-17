@@ -1335,6 +1335,7 @@ content: {
 "application/json": {
 expiresInSeconds: number;
 resendAfterSeconds: number;
+codeDigits: number;
 };
 };
 };

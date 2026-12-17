@@ -132,7 +132,7 @@ export default function Market() {
               minLength={2}
               maxLength={60}
               type="search"
-              placeholder="Search products"
+              placeholder="Search products (2–60 characters)"
             />
             <button>Search</button>
             <select

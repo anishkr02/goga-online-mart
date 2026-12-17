@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput, mobileHint } from "@/components/forms/GuidedInput";
 
 import React, { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,7 +11,7 @@ function PhoneLoginForm() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/";
 
-  const [phoneNumber, setPhoneNumber] = useState("+91");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [fullName, setFullName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -25,7 +26,7 @@ function PhoneLoginForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          phone_number: phoneNumber,
+          phone_number: "+91" + phoneNumber,
           full_name: fullName,
         }),
       });
@@ -81,28 +82,25 @@ function PhoneLoginForm() {
               Mobile Number <span className="text-[#C71F2D]">*</span>
             </label>
             <div className="relative">
-              <input
-                type="tel"
+              <GuidedInput
+                mobile hint={mobileHint} aria-label="Mobile number"
                 required
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="+919876543210"
+                placeholder="9876543210"
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-forest-800/20 focus:outline-none focus:border-[#C71F2D]"
               />
-              <Phone className="w-4 h-4 text-forest-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Phone className="w-4 h-4 text-forest-500 absolute left-3 top-3" />
             </div>
-            <p className="text-[11px] text-forest-600 mt-1">
-              Enter 10-digit Indian mobile number (e.g. 9876543210 or +919876543210).
-            </p>
           </div>
 
           <div>
             <label className="font-bold text-forest-950 block mb-1">
-              Your Name <span className="text-forest-500 font-normal">(optional)</span>
+              Your Name <span className="text-forest-500 font-normal">(optional, up to 120 characters)</span>
             </label>
             <div className="relative">
               <input
-                type="text"
+                type="text" maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Ramen Kalita"

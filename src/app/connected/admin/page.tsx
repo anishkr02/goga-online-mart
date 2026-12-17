@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput } from "@/components/forms/GuidedInput";
 import { useState } from "react";
 import { api, read, ApiError } from "@/lib/nijomart/client";
 import { Login, useDevice, useLoad, useAction, form, field, Notice } from "../shared";
@@ -27,11 +28,19 @@ function Credentials({ reauth = false, done }: { reauth?: boolean; done: () => v
       <h2>{reauth ? "Verify again" : "Admin sign in"}</h2>
       <label>
         Admin email
-        <input type="email" name="email" autoComplete="username" required />
+        <GuidedInput
+          maxLength={254}
+          hint="Use the email from your invitation, like name@example.com."
+          type="email"
+          name="email"
+          autoComplete="username"
+          required
+        />
       </label>
       <label>
         Password
-        <input
+        <GuidedInput
+          hint="Use 12–128 characters."
           type="password"
           name="password"
           autoComplete="current-password"
@@ -42,12 +51,12 @@ function Credentials({ reauth = false, done }: { reauth?: boolean; done: () => v
       </label>
       <label>
         Authenticator code
-        <input
+        <GuidedInput
           name="code"
+          digits={6}
           required
-          inputMode="numeric"
-          pattern="[0-9]{6}"
           autoComplete="one-time-code"
+          hint="Enter the current 6 digits from your authenticator app, including any leading zero."
         />
       </label>
       <Notice text={task.error} />
@@ -98,13 +107,14 @@ function Enrollment() {
                 }}
               >
                 <p>
-                  Enter this private key manually in your authenticator. Keep the page open until
-                  activation.
+                  In your authenticator app, add a time-based account using this private key. Keep
+                  this page open and the key private. The code changes every 30 seconds.
                 </p>
                 <code>{pending.secret}</code>
                 <label>
                   New admin password
-                  <input
+                  <GuidedInput
+                    hint="Use 12–128 characters."
                     name="password"
                     type="password"
                     minLength={12}
@@ -114,8 +124,14 @@ function Enrollment() {
                   />
                 </label>
                 <label>
-                  First code
-                  <input name="code" inputMode="numeric" pattern="[0-9]{6}" required />
+                  First authenticator code
+                  <GuidedInput
+                    name="code"
+                    digits={6}
+                    required
+                    autoComplete="one-time-code"
+                    hint="Enter the current 6 digits from your authenticator app, including any leading zero."
+                  />
                 </label>
                 <button disabled={task.busy}>Activate account</button>
               </form>
@@ -132,7 +148,16 @@ function Enrollment() {
               >
                 <label>
                   Invitation token
-                  <input name="token" type="password" autoComplete="off" required />
+                  <GuidedInput
+                    pattern="[A-Za-z0-9_\x2D]{43}"
+                    minLength={43}
+                    maxLength={43}
+                    hint="Paste the 43-character token from your admin invitation."
+                    name="token"
+                    type="password"
+                    autoComplete="off"
+                    required
+                  />
                 </label>
                 <button disabled={task.busy}>Set up authenticator</button>
               </form>
@@ -196,7 +221,8 @@ function ShopReview({ done }: { done: () => void }) {
                 <input
                   aria-label="Reason for rejection"
                   name="reason"
-                  placeholder="Reason for rejection"
+                  placeholder="Reason for rejection (5–500 characters)"
+                  maxLength={500}
                   required
                   minLength={5}
                 />

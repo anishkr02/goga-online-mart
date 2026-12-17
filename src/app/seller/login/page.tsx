@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput } from "@/components/forms/GuidedInput";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -133,13 +134,14 @@ export default function SellerLoginPage() {
               Shop Number / Username
             </label>
             <div className="relative">
-              <input
+              <GuidedInput required minLength={2} maxLength={60} aria-label="Shop number or username"
+                hint="Use the 2–60 character shop number or username issued by your admin."
                 {...form.register("shop_username")}
                 placeholder="e.g. GMK-SHP-001"
                 autoComplete="username"
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-forest-800/20 focus:outline-none focus:border-[#C71F2D] font-mono"
               />
-              <Store className="w-4 h-4 text-forest-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Store className="w-4 h-4 text-forest-500 absolute left-3 top-3" />
             </div>
             {form.formState.errors.shop_username && (
               <p className="text-red-600 text-[11px] mt-1">
@@ -153,18 +155,19 @@ export default function SellerLoginPage() {
               Shop Password
             </label>
             <div className="relative">
-              <input
+              <GuidedInput required minLength={1} maxLength={100} aria-label="Shop password"
+                hint="Enter your issued shop password (1–100 characters)."
                 type={showPassword ? "text" : "password"}
                 {...form.register("password")}
                 placeholder="Enter your shop password"
                 autoComplete="current-password"
                 className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-forest-800/20 focus:outline-none focus:border-[#C71F2D]"
               />
-              <Lock className="w-4 h-4 text-forest-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-forest-500 absolute left-3 top-3" />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-forest-500 hover:text-forest-800"
+                className="absolute right-3 top-3 text-forest-500 hover:text-forest-800"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

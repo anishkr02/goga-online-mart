@@ -74,7 +74,7 @@ route(
   'post /auth/otp/request',
   'Request a phone code',
   guest,
-  obj({ expiresInSeconds: n, resendAfterSeconds: n }),
+  obj({ expiresInSeconds: n, resendAfterSeconds: n, codeDigits: n }),
   {
     body: auth.requestOtpBodySchema,
     note: 'Use an Indian mobile number. The default purpose is signup.',

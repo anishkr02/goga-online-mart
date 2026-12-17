@@ -164,7 +164,7 @@ function QuoteForm({
     >
       <h2>Delivery</h2>
       <label>
-        Address
+        Address (5–500 characters)
         <textarea
           name="address"
           minLength={5}
