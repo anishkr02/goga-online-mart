@@ -12,6 +12,7 @@ interface OrderRow {
 }
 
 interface RefundRow {
+  request_key:string;
   id: string;
   order_id: string;
   payment_id: string;
@@ -91,7 +92,7 @@ export class RefundService {
          EXISTS (SELECT 1 FROM "shop_orders" WHERE "order_id" = $1
                  AND "status" IN ('picked_up','delivered'))
          OR EXISTS (SELECT 1 FROM "deliveries" WHERE "order_id" = $1
-                 AND "status" IN ('picked_up','on_the_way','delivered','failed')) AS "left_shop",
+                 AND (attempt_no=2 OR "status" IN ('picked_up','on_the_way','delivered','failed'))) AS "left_shop",
          EXISTS (SELECT 1 FROM "deliveries" d LEFT JOIN "trips" t ON t."id" = d."trip_id"
                  WHERE d."order_id" = $1
                    AND (d."status" = 'assigned' OR t."status" IN ('assigned','in_progress'))
@@ -128,14 +129,33 @@ export class RefundService {
    * Send every automatic refund that is still open. Safe to repeat: the gateway
    * is given our refund id, so the same refund is never paid twice.
    */
+  async retry(client: PoolClient,id:string,reason:string) {
+    const gateway=this.gateway;
+    if(!gateway?.checkRefund) throw new HttpError(503,'Provider lookup unavailable');
+    const r=(await client.query(`SELECT r.*,coalesce(r.request_key,r.id) key,p.gateway_order_id,p.gateway_payment_id
+      FROM refunds r JOIN payments p ON p.id=r.payment_id AND p.order_id=r.order_id
+      WHERE r.id=$1 AND r.status='failed' AND p.status='captured' AND p.gateway=$2
+      AND r.reason IN ('customer_cancel','other','shop_rejected','failed_delivery')
+      AND p.amount_paise >= (SELECT sum(amount_paise) FROM refunds WHERE payment_id=p.id)
+      FOR UPDATE OF p,r`,[id,gateway.name])).rows[0];
+    if(!r) throw new HttpError(409,'No eligible failed refund');
+    const status=await gateway.checkRefund({refundId:r.key,gatewayOrderId:r.gateway_order_id,
+      gatewayPaymentId:r.gateway_payment_id,amountPaise:Number(r.amount_paise)});
+    if(status.status!=='failed'||status.gatewayRefundId!==r.gateway_refund_id)
+      throw new HttpError(409,'Reconcile provider status first');
+    const next=await client.query(`UPDATE refunds SET request_key=gen_random_uuid(),status='requested',
+      gateway_refund_id=NULL WHERE id=$1 RETURNING request_key`,[id]);
+    return {reason,previous:r.key,providerId:r.gateway_refund_id,requestKey:next.rows[0].request_key};
+  }
+
   async processRefunds(orderId?: string): Promise<void> {
     const gateway = this.gateway;
     if (!gateway) return;
     const due = await this.pool.query<RefundRow>(
-      `SELECT r."id", r."order_id", r."payment_id", r."amount_paise",
+      `SELECT coalesce(r.request_key,r.id) request_key,r."id", r."order_id", r."payment_id", r."amount_paise",
               p."gateway_order_id", p."gateway_payment_id"
        FROM "refunds" r JOIN "payments" p ON p."id" = r."payment_id"
-       WHERE r."status" IN ('requested','processing') AND r."reason" IN ('customer_cancel','other','shop_rejected')
+       WHERE r."status" IN ('requested','processing') AND r."reason" IN ('customer_cancel','other','shop_rejected','failed_delivery')
          AND p."gateway" = $1 AND ($2::uuid IS NULL OR r."order_id" = $2::uuid)
        ORDER BY r."updated_at" LIMIT 100`,
       [gateway.name, orderId ?? null],
@@ -151,13 +171,13 @@ export class RefundService {
 
   private async send(gateway: PaymentGateway, refund: RefundRow): Promise<void> {
     // Saved before calling out, so a crash leaves a visible "processing" refund.
-    await this.pool.query(
-      `UPDATE "refunds" SET "status" = 'processing' WHERE "id" = $1 AND "status" = 'requested'`,
-      [refund.id],
-    );
+    const claimed=await this.pool.query(
+      `UPDATE refunds SET status='processing' WHERE id=$1 AND status IN ('requested','processing')
+         AND coalesce(request_key,id)=$2`, [refund.id,refund.request_key]);
+    if(!claimed.rowCount)return;
     const amountPaise = Number(refund.amount_paise);
     const result = await gateway.refund({
-      refundId: refund.id,
+      refundId: refund.request_key,
       gatewayOrderId: refund.gateway_order_id,
       gatewayPaymentId: refund.gateway_payment_id,
       amountPaise,
@@ -170,11 +190,11 @@ export class RefundService {
       );
       const updated = await client.query(
         `UPDATE "refunds" SET "status" = $2::refund_status, "gateway_refund_id" = $3
-         WHERE "id" = $1 AND "status" = 'processing'`,
+         WHERE "id" = $1 AND "status" = 'processing' AND coalesce(request_key,id)=$4`,
         [
           refund.id,
           result.status === 'pending' ? 'processing' : result.status,
-          result.gatewayRefundId,
+          result.gatewayRefundId,refund.request_key,
         ],
       );
       if (updated.rowCount !== 1 || result.status !== 'completed') return;
@@ -194,8 +214,8 @@ export class RefundService {
       );
       await client.query(
         `UPDATE orders SET payment_status='partially_refunded'
-        WHERE id=$1 AND status='placed' AND EXISTS (
-          SELECT 1 FROM refunds WHERE id=$2 AND reason='shop_rejected')`,
+        WHERE id=$1 AND EXISTS (
+          SELECT 1 FROM refunds WHERE id=$2 AND reason IN ('shop_rejected','failed_delivery'))`,
         [refund.order_id, refund.id],
       );
       // An extra payment refunded on a live order leaves that order "paid".

@@ -142,11 +142,14 @@ export class CashfreeSandbox implements PaymentGateway {
       amountPaise: paise(captured.data.payment_amount) };
   }
 
-  async refund(input: RefundRequest): Promise<RefundResult> {
+  checkRefund(input: RefundRequest) { return this.refund(input,true); }
+
+  async refund(input: RefundRequest, readOnly=false): Promise<RefundResult> {
     const path = '/' + orderId.parse(input.gatewayOrderId) + '/refunds';
     const id = z.string().uuid().parse(input.refundId);
     // Read before retrying so a pending refund can advance without another POST.
     let data = await this.call(path + '/' + id, undefined, true);
+    if (data === undefined && readOnly) throw new HttpError(409,'Unknown refund');
     if (data === undefined) {
       // Refund creation targets the order. Never guess between successful captures.
       const attempts = z.array(z.object({

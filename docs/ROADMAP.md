@@ -19,15 +19,15 @@
 | 11 | 4 | Admin operations | [Admin access](../backend/ADMIN_ACCESS.md) and [operational APIs](../backend/ADMIN_OPERATIONS.md) implemented. Driver verification, claims execution and settlement remain separate. |
 | 12 | 4 | OpenAPI | [OpenAPI 3.1, local Swagger UI and TypeScript client generation](../backend/OPENAPI.md) implemented. |
 | 13 | 4 | Web integration | [Local Stage 4G flows](../CONNECTED.md) tested with synthetic data. Cashfree sandbox validation remains open. |
-| 14 | 5 | Driver client | Build Expo availability, offers, pickup and delivery screens. |
-| 15 | 5, 6 | Dispatch and batching | Test competing acceptances, timers, capacity and detours. |
+| 14 | 5 | Driver client | [Driver desk](../driver-app/README.md) covers availability, offers, pickup, delivery code and earnings. Native device checks remain. |
+| 15 | 5, 6 | Dispatch and batching | Single-order dispatch tested. Multi-order batching and detour checks remain. |
 | 16 | 6, 7 | Rewards and settlements | Verify limits, claims and a complete payout cycle against the ledger. |
 | 17 | 8 | End-to-end verification | Rehearse success, partial rejection, lost callback and failed delivery. |
 | 18 | 8 | Gogamukh pilot | Pending operational review, approved live provider and launch decision. |
 
 ## Next milestone
 
-Start the Stage 5 driver client and agree on dispatch endpoints. Keep the local web checkout available for rehearsing pickup scenarios.
+Rehearse the local single-order flow across all roles. Verify foreground native GPS and stale-driver handling. Resolve unavailable-customer proof and retry rules before Stage 6 batching.
 
 ## Release checks
 

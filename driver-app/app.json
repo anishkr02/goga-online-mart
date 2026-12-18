@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "NijoMart Driver",
+    "slug": "nijomart-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": { "package": "in.nijomart.driver", "blockedPermissions": ["android.permission.ACCESS_BACKGROUND_LOCATION"] },
+    "ios": {
+      "bundleIdentifier": "in.nijomart.driver",
+      "infoPlist": { "NSLocationWhenInUseUsageDescription": "Share your current position while online for local deliveries." }
+    },
+    "plugins": ["expo-secure-store", "expo-location"]
+  }
+}

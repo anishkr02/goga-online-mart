@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput, mobileHint } from "@/components/forms/GuidedInput";
 
 import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -134,7 +135,7 @@ export default function AdminOnboardingPage() {
     const res = await fetch("/api/admin/onboarding/shops", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
+      body: JSON.stringify({ ...values, owner_phone: "+91" + values.owner_phone, contact_phone: "+91" + values.contact_phone }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -203,7 +204,7 @@ export default function AdminOnboardingPage() {
     const res = await fetch("/api/admin/onboarding/drivers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
+      body: JSON.stringify({ ...values, phone_number: "+91" + values.phone_number }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -350,8 +351,9 @@ export default function AdminOnboardingPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Owner Full Name</label>
+                <label className="font-semibold text-slate-700 block mb-1">Owner Full Name (2–120 characters)</label>
                 <input
+                  minLength={2} maxLength={120} required
                   {...shopForm.register("owner_full_name")}
                   placeholder="e.g. Rajesh Das"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
@@ -365,9 +367,9 @@ export default function AdminOnboardingPage() {
 
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Owner Mobile (OTP Login)</label>
-                <input
+                <GuidedInput mobile required hint={mobileHint} aria-label="Owner mobile"
                   {...shopForm.register("owner_phone")}
-                  placeholder="+919876543210"
+                  placeholder="9876543210"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
                 />
                 {shopForm.formState.errors.owner_phone && (
@@ -378,8 +380,9 @@ export default function AdminOnboardingPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="font-semibold text-slate-700 block mb-1">Shop Name</label>
+                <label className="font-semibold text-slate-700 block mb-1">Shop Name (2–160 characters)</label>
                 <input
+                  minLength={2} maxLength={160} required
                   {...shopForm.register("shop_name")}
                   placeholder="e.g. Gogamukh Central Pharmacy"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
@@ -421,9 +424,9 @@ export default function AdminOnboardingPage() {
 
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Shop Contact Phone</label>
-                <input
+                <GuidedInput mobile required hint={mobileHint} aria-label="Shop contact phone"
                   {...shopForm.register("contact_phone")}
-                  placeholder="+919876543210"
+                  placeholder="9876543210"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
                 />
                 {shopForm.formState.errors.contact_phone && (
@@ -434,16 +437,18 @@ export default function AdminOnboardingPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Area / Locality</label>
+                <label className="font-semibold text-slate-700 block mb-1">Area / Locality (2–120 characters)</label>
                 <input
+                  minLength={2} maxLength={120} required
                   {...shopForm.register("area")}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
                 />
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Agreement Reference</label>
+                <label className="font-semibold text-slate-700 block mb-1">Agreement Reference (3–120 characters)</label>
                 <input
+                  minLength={3} maxLength={120} required
                   {...shopForm.register("agreement_reference")}
                   placeholder="AVM-GMK-2026-002"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
@@ -456,8 +461,9 @@ export default function AdminOnboardingPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="font-semibold text-slate-700 block mb-1">Full Shop Address</label>
+                <label className="font-semibold text-slate-700 block mb-1">Full Shop Address (5–300 characters)</label>
                 <input
+                  minLength={5} maxLength={300} required
                   {...shopForm.register("address_line")}
                   placeholder="Near SBI Branch, Station Road, Gogamukh"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
@@ -470,9 +476,9 @@ export default function AdminOnboardingPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Setup Fee (INR)</label>
+                <label className="font-semibold text-slate-700 block mb-1">Setup Fee (₹0–50,000)</label>
                 <input
-                  type="number"
+                  type="number" min={0} max={50000}
                   {...shopForm.register("setup_fee_amount", { valueAsNumber: true })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
                 />
@@ -491,7 +497,8 @@ export default function AdminOnboardingPage() {
                 <label className="font-semibold text-slate-700 block mb-1">
                   Shop Login Username <span className="text-slate-400 font-normal">(optional)</span>
                 </label>
-                <input
+                <GuidedInput maxLength={60} pattern="[a-zA-Z0-9_\x2D]*"
+                  hint="Up to 60 letters, digits, hyphens or underscores. Leave blank to generate." aria-label="Shop login username"
                   {...shopForm.register("shop_username")}
                   placeholder="Auto (e.g. GMK-SHP-001)"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-slate-900"
@@ -501,7 +508,8 @@ export default function AdminOnboardingPage() {
                 <label className="font-semibold text-slate-700 block mb-1">
                   Shop Login Password <span className="text-slate-400 font-normal">(optional)</span>
                 </label>
-                <input
+                <GuidedInput type="password" autoComplete="new-password" maxLength={60}
+                  hint="Use 1–60 characters or leave blank to generate a password." aria-label="Shop login password"
                   {...shopForm.register("shop_password")}
                   placeholder="Auto-generated if blank"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-slate-900"
@@ -602,8 +610,9 @@ export default function AdminOnboardingPage() {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Full Name</label>
+                <label className="font-semibold text-slate-700 block mb-1">Full Name (2–120 characters)</label>
                 <input
+                  minLength={2} maxLength={120} required
                   {...driverForm.register("full_name")}
                   placeholder="Driver full name"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
@@ -617,9 +626,9 @@ export default function AdminOnboardingPage() {
 
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Mobile Number</label>
-                <input
+                <GuidedInput mobile required hint={mobileHint} aria-label="Driver mobile"
                   {...driverForm.register("phone_number")}
-                  placeholder="+919876543211"
+                  placeholder="9876543210"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
                 />
                 {driverForm.formState.errors.phone_number && (
@@ -630,8 +639,9 @@ export default function AdminOnboardingPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Vehicle Registration</label>
+                <label className="font-semibold text-slate-700 block mb-1">Vehicle Registration (4–30 characters)</label>
                 <input
+                  minLength={4} maxLength={30} required
                   {...driverForm.register("vehicle_registration_number")}
                   placeholder="AS-22-E-1001"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
@@ -644,10 +654,10 @@ export default function AdminOnboardingPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Verified Payout UPI ID</label>
+                <label className="font-semibold text-slate-700 block mb-1">Verified Payout UPI ID (name@bank)</label>
                 <input
                   {...driverForm.register("upi_id")}
-                  placeholder="driver@upi"
+                  required placeholder="driver@upi"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
                 />
                 {driverForm.formState.errors.upi_id && (

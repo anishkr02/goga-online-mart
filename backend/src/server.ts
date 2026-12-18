@@ -1,3 +1,5 @@
+import {recoverReturns} from './services/recovery.js';
+import {dispatch} from './services/dispatch.js';
 import { SellerOrders } from './services/seller-orders.js';
 import { buildApp } from './app.js';
 import { loadEnv } from './config/env.js';
@@ -40,16 +42,24 @@ async function main(): Promise<void> {
     sweeping = true;
     payments
       .cancelUnpaidOrders()
-      .then(() => refunds.processRefunds())
       .then(() => sellers.sweep())
+      .then(() => recoverReturns(pool))
+      .then(() => refunds.processRefunds())
       .catch((err) => app.log.error({ err }, 'Payment sweep failed'))
       .finally(() => {
         sweeping = false;
       });
   }, 30_000);
 
+  let running=false;
+  const trips=setInterval(async()=>{
+    if(running)return;
+    running=true;
+    try{await dispatch(pool)}catch(err){app.log.error({err},"Dispatch failed")}finally{running=false}
+  },3000);
   const shutdown = async (): Promise<void> => {
     clearInterval(sweep);
+    clearInterval(trips);
     await app.close();
     await pool.end();
     process.exit(0);

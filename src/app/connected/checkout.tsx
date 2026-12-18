@@ -80,6 +80,9 @@ function Payment({ id, close }: { id: string; close: () => void }) {
       <button className="quiet" disabled={task.busy} onClick={status.refresh}>
         Check payment status
       </button>
+      {status.value?.status === "placed" && (
+        <a href="/connected/account">Track order and get delivery code after pickup</a>
+      )}
       {(pending || status.value?.status === "placed") && (
         <button
           className="danger"
@@ -164,9 +167,10 @@ function QuoteForm({
     >
       <h2>Delivery</h2>
       <label>
-        Address
+        Address (5–500 characters)
         <textarea
           name="address"
+          defaultValue={pin.addressText}
           minLength={5}
           maxLength={500}
           required
@@ -302,5 +306,44 @@ export function Checkout({
         )
       )}
     </>
+  );
+}
+
+export function DeliveryCode({ id }: { id: string }) {
+  const task = useAction();
+  const [result, set] = useState<{ code: string; expiresAt: string }>();
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(
+      () => set(undefined),
+      Math.max(0, Date.parse(result.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [result]);
+  return (
+    <section className="stack">
+      <p>After pickup, show the code only when you receive your order.</p>
+      {result ? (
+        <>
+          <strong>Delivery code · {result.code}</strong>
+          <small>Expires at {new Date(result.expiresAt).toLocaleTimeString()}</small>
+          <button className="quiet" onClick={() => set(undefined)}>
+            Hide code
+          </button>
+        </>
+      ) : (
+        <button
+          disabled={task.busy}
+          onClick={() =>
+            task.run(async () =>
+              set(await read(api.POST("/orders/{id}/delivery-code", { params: { path: { id } } }))),
+            )
+          }
+        >
+          Show delivery code
+        </button>
+      )}
+      <Notice text={task.error} />
+    </section>
   );
 }

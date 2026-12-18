@@ -80,6 +80,22 @@ head?: never;
 patch?: never;
 trace?: never;
 };
+"/driver/availability": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverAvailability"];
+put: operations["putDriverAvailability"];
+post?: never;
+delete: operations["deleteDriverAvailability"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
 "/driver/register": {
 parameters: {
 query?: never;
@@ -1104,6 +1120,822 @@ head?: never;
 patch?: never;
 trace?: never;
 };
+"/driver/work": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverWork"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/offers/{id}/accept": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverOffersByIdAccept"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/offers/{id}/reject": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverOffersByIdReject"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/dispatch": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDispatch"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/stops/{id}/pickup": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverStopsByIdPickup"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/orders/{id}/delivery-code": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postOrdersByIdDeliveryCode"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/trips/{id}/deliver": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverTripsByIdDeliver"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/trips/{id}/release": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverTripsByIdRelease"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/dispatch/{id}/retry": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminDispatchByIdRetry"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/attempts": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminAttempts"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/seller/returns": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getSellerReturns"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/stops/{id}/arrive": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverStopsByIdArrive"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/attempts/{id}/close": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminAttemptsByIdClose"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/attempts/{id}/dispose": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminAttemptsByIdDispose"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/seller/attempts/{id}/return": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postSellerAttemptsByIdReturn"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/refunds/{id}/retry": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminRefundsByIdRetry"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/orders/{id}/reattempt": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postOrdersByIdReattempt"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/trips/{id}/check-in": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverTripsByIdCheckIn"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/trips/{id}/arrive": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverTripsByIdArrive"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/trips/{id}/unavailable": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverTripsByIdUnavailable"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/account/profile": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAccountProfile"];
+put: operations["putAccountProfile"];
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/account/sessions": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAccountSessions"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/account/sessions/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post?: never;
+delete: operations["deleteAccountSessionsById"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/support": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getCustomerSupport"];
+put?: never;
+post: operations["postCustomerSupport"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/support": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverSupport"];
+put?: never;
+post: operations["postDriverSupport"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/support": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminSupport"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/support/{id}/answer": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminSupportByIdAnswer"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/addresses": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getCustomerAddresses"];
+put?: never;
+post: operations["postCustomerAddresses"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/addresses/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put: operations["putCustomerAddressesById"];
+post?: never;
+delete: operations["deleteCustomerAddressesById"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/saved": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getCustomerSaved"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/saved/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put: operations["putCustomerSavedById"];
+post?: never;
+delete: operations["deleteCustomerSavedById"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/favourites/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put: operations["putCustomerFavouritesById"];
+post?: never;
+delete: operations["deleteCustomerFavouritesById"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/recent/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put: operations["putCustomerRecentById"];
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/recent": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post?: never;
+delete: operations["deleteCustomerRecent"];
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/orders": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getCustomerOrders"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/orders/{id}/feedback": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postCustomerOrdersByIdFeedback"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/customer/rewards": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getCustomerRewards"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/dashboard": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverDashboard"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/history": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverHistory"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/penalties/{id}/explain": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postDriverPenaltiesByIdExplain"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/driver-settlements": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDriverSettlements"];
+put?: never;
+post: operations["postAdminDriverSettlements"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/driver-settlements/{id}/decision": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminDriverSettlementsByIdDecision"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/verification": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverVerification"];
+put: operations["putDriverVerification"];
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/driver/demo-destination": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put: operations["putDriverDemoDestination"];
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/driver-reviews": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDriverReviews"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/driver-documents/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDriverDocumentsById"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/driver-reviews/{id}/decision": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminDriverReviewsByIdDecision"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/demo-destinations": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDemoDestinations"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/demo-destinations/{id}/test": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminDemoDestinationsByIdTest"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/dispatch/{id}/drivers": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDispatchByIdDrivers"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/dispatch/{id}/assign": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminDispatchByIdAssign"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1335,6 +2167,7 @@ content: {
 "application/json": {
 expiresInSeconds: number;
 resendAfterSeconds: number;
+codeDigits: number;
 };
 };
 };
@@ -1407,6 +2240,100 @@ roles: ("customer" | "seller" | "driver")[];
 };
 401: components["responses"]["Error401"];
 403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverAvailability: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+status: "pending" | "approved" | "suspended" | "removed";
+vehicleType: string;
+bagCapacity: number;
+emailVerified: boolean;
+online: boolean;
+maxAgeSeconds: number;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putDriverAvailability: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+lat: number;
+lng: number;
+accuracyM: number;
+capturedAt: string;
+mocked: false;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+online: boolean;
+expiresAt: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteDriverAvailability: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+online: boolean;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
 429: components["responses"]["Error429"];
 500: components["responses"]["Error500"];
 };
@@ -2825,7 +3752,13 @@ id: string;
 };
 cookie?: never;
 };
-requestBody?: never;
+requestBody?: {
+content: {
+"application/json": {
+prepMinutes?: number;
+};
+};
+};
 responses: {
 200: {
 headers: {
@@ -4146,6 +5079,2164 @@ amountPaise: string;
 401: components["responses"]["Error401"];
 403: components["responses"]["Error403"];
 404: components["responses"]["Error404"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverWork: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+earnedPaise: string;
+offers: {
+id: string;
+expiresAt: string;
+kind: string;
+bags: number;
+payPaise: string;
+distanceM: number;
+}[];
+active: {
+id: string;
+status: string;
+respondBy: string | null;
+arrivedAt: string | null;
+reported: boolean;
+payPaise: string;
+stops: {
+id: string;
+kind: string;
+lat: number;
+lng: number;
+label: string;
+ready: boolean;
+}[];
+} | null;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverOffersByIdAccept: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverOffersByIdReject: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDispatch: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+orderId: string;
+driverId: string | null;
+status: string;
+round: number;
+escalatedAt: string | null;
+roundUntil: string | null;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverStopsByIdPickup: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postOrdersByIdDeliveryCode: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+code: string;
+expiresAt: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverTripsByIdDeliver: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+code: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverTripsByIdRelease: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminDispatchByIdRetry: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+ok: boolean;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminAttempts: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+order_id: string;
+reported_at: string;
+status: string;
+retry_until: string | null;
+retry_paid_at: string | null;
+pending: number;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getSellerReturns: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+attempt_id: string;
+shop_order_id: string;
+name_snapshot: string;
+qty: number;
+perishable: boolean;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverStopsByIdArrive: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminAttemptsByIdClose: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+reason: string;
+calls: string[];
+noticeAt: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminAttemptsByIdDispose: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+reason: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postSellerAttemptsByIdReturn: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminRefundsByIdRetry: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+reason: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postOrdersByIdReattempt: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+orderId: string;
+amountPaise: number;
+gatewayOrderId: string;
+provider: string;
+paymentSessionId: string;
+environment: "sandbox";
+} | {
+orderId: string;
+amountPaise: number;
+gatewayOrderId: string;
+paymentUrl: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverTripsByIdCheckIn: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverTripsByIdArrive: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverTripsByIdUnavailable: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAccountProfile: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+displayName: string;
+language: "en" | "hi" | "as";
+promotions: boolean;
+trackViews: boolean;
+id: string;
+phone: string;
+email: string | null;
+emailVerified: boolean;
+joinedAt: string;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putAccountProfile: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+displayName: string;
+language: "en" | "hi" | "as";
+promotions: boolean;
+trackViews: boolean;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAccountSessions: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+current: boolean;
+lastSeen: string;
+expiresAt: string;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteAccountSessionsById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getCustomerSupport: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+topic: string;
+message: string;
+response: string | null;
+createdAt: string;
+answeredAt: string | null;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postCustomerSupport: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+topic: "order" | "payment" | "account" | "safety" | "other";
+message: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverSupport: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+topic: string;
+message: string;
+response: string | null;
+createdAt: string;
+answeredAt: string | null;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverSupport: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+topic: "order" | "payment" | "account" | "safety" | "other";
+message: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminSupport: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+topic: string;
+message: string;
+response: string | null;
+createdAt: string;
+answeredAt: string | null;
+audience: string;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminSupportByIdAnswer: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+response: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+ok: boolean;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getCustomerAddresses: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+label: string;
+addressText: string;
+landmark: string;
+lat: number;
+lng: number;
+isDefault: boolean;
+id: string;
+}[];
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postCustomerAddresses: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+label: string;
+addressText: string;
+landmark: string;
+lat: number;
+lng: number;
+isDefault: boolean;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putCustomerAddressesById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+label: string;
+addressText: string;
+landmark: string;
+lat: number;
+lng: number;
+isDefault: boolean;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteCustomerAddressesById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getCustomerSaved: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+products: {
+id: string;
+name: string;
+imageUrl: string | null;
+shop: string;
+pricePaise: string;
+stock: string;
+collection: string;
+}[];
+shops: {
+id: string;
+name: string;
+isOpen: boolean;
+}[];
+recent: {
+id: string;
+name: string;
+imageUrl: string | null;
+shop: string;
+pricePaise: string;
+stock: string;
+}[];
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putCustomerSavedById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+collection: "wishlist" | "later";
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteCustomerSavedById: {
+parameters: {
+query: {
+collection: "wishlist" | "later";
+};
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putCustomerFavouritesById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteCustomerFavouritesById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putCustomerRecentById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+deleteCustomerRecent: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getCustomerOrders: {
+parameters: {
+query?: {
+limit?: number;
+offset?: number;
+};
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+number: string;
+createdAt: string;
+status: string;
+paymentStatus: string;
+mode: string;
+total: string;
+delivery: string | null;
+slotStart: string | null;
+slotEnd: string | null;
+canShowCode: boolean;
+stars: number | null;
+shops: {
+id: string;
+name: string;
+status: string;
+items: {
+id: string;
+name: string;
+qty: number;
+total: string;
+}[];
+}[];
+refunds: {
+amount: string;
+status: string;
+reason: string;
+}[];
+}[];
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postCustomerOrdersByIdFeedback: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+stars: number;
+tags: string[];
+comment: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getCustomerRewards: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+progress: {
+mode: string;
+count: number;
+}[];
+rewards: {
+id: string;
+mode: string;
+status: string;
+expiresAt: string | null;
+}[];
+issues: {
+id: string;
+orderId: string;
+reason: string;
+status: string;
+createdAt: string;
+}[];
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverDashboard: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+profile: {
+name: string | null;
+phone: string;
+email: string | null;
+emailVerified: boolean;
+vehicle: string;
+registration: string | null;
+capacity: number;
+status: string;
+rating: string | null;
+ratings: number;
+completed: number;
+cancellations: number;
+lowerPriorityUntil: string | null;
+};
+totals: {
+today: string;
+week: string;
+unbatched: string;
+lifetime: string;
+};
+documents: {
+type: string;
+verifiedAt: string | null;
+}[];
+payouts: {
+id: string;
+status: string;
+net: string;
+deductions: string;
+paidAt: string | null;
+cutoff: string;
+simulated: boolean;
+gross: string;
+due: string | null;
+reference: string | null;
+lines: {
+id: string;
+trip: string | null;
+at: string;
+kind: string;
+amount: string;
+}[];
+}[];
+penalties: {
+id: string;
+status: string;
+amount: string;
+explanation: string | null;
+createdAt: string;
+}[];
+ledger: {
+id: string;
+amount: string;
+kind: string;
+createdAt: string;
+}[];
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverHistory: {
+parameters: {
+query?: {
+limit?: number;
+offset?: number;
+};
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+kind: string;
+status: string;
+assignedAt: string | null;
+completedAt: string | null;
+reason: string | null;
+bags: number;
+earned: string;
+}[];
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverPenaltiesByIdExplain: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+explanation: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDriverSettlements: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+enabled: boolean;
+now: string;
+pending: {
+driverId: string;
+cutoff: string;
+due: string;
+gross: string;
+deductions: string;
+net: string;
+count: number;
+fingerprint: string;
+}[];
+batches: {
+driverId: string;
+cutoff: string;
+due: string;
+gross: string;
+deductions: string;
+net: string;
+id: string;
+status: "draft" | "ready" | "paid" | "failed" | "cancelled";
+reference: string | null;
+reason: string | null;
+paidAt: string | null;
+overdue: boolean;
+}[];
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminDriverSettlements: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+driverId: string;
+cutoff: string;
+net: string;
+fingerprint: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+status: string;
+net: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminDriverSettlementsByIdDecision: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+action: "pay";
+expectedNet: string;
+} | {
+action: "fail";
+reason: string;
+} | {
+action: "retry";
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+status: string;
+net: string;
+reason: string | null;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverVerification: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+profile: {
+id: string;
+name: string | null;
+emailVerified: boolean;
+status: string;
+vehicle: string;
+registration: string | null;
+motor: boolean;
+version: string;
+state: string;
+note: string | null;
+rating: string | null;
+ratings: number;
+completed: number;
+cancellations: number;
+documents: {
+id: string;
+type: string;
+expiry: string | null;
+verified: boolean;
+alert: string | null;
+}[];
+};
+payout: {
+id: string;
+driverId: string;
+kind: string;
+last4: string;
+verifiedAt: string | null;
+reference: string | null;
+failed: boolean;
+} | null;
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putDriverVerification: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+version: string;
+vehicleNumber: string;
+documents: {
+type: "photo" | "id_proof" | "licence" | "vehicle_registration";
+image: string;
+expiry: string | null;
+}[];
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+putDriverDemoDestination: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+kind: "upi" | "bank";
+previous: string | null;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDriverReviews: {
+parameters: {
+query: {
+limit?: number;
+offset?: number;
+status: "pending" | "approved" | "suspended";
+};
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+name: string | null;
+emailVerified: boolean;
+status: string;
+vehicle: string;
+registration: string | null;
+motor: boolean;
+version: string;
+state: string;
+note: string | null;
+rating: string | null;
+ratings: number;
+completed: number;
+cancellations: number;
+documents: {
+id: string;
+type: string;
+expiry: string | null;
+verified: boolean;
+alert: string | null;
+}[];
+}[];
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDriverDocumentsById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+image: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminDriverReviewsByIdDecision: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+action: "approve" | "reject" | "suspend" | "reactivate" | "reapply";
+version: string;
+reason: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDemoDestinations: {
+parameters: {
+query?: {
+limit?: number;
+offset?: number;
+};
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+driverId: string;
+kind: string;
+last4: string;
+verifiedAt: string | null;
+reference: string | null;
+failed: boolean;
+}[];
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminDemoDestinationsByIdTest: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+result: "success" | "failed";
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+ok: true;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDispatchByIdDrivers: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+name: string | null;
+metres: number;
+}[];
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminDispatchByIdAssign: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+driverId: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+driverId: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
 429: components["responses"]["Error429"];
 500: components["responses"]["Error500"];
 };

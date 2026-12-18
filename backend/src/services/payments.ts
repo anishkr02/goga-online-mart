@@ -54,6 +54,29 @@ export class PaymentService {
   }
 
   /** Start (or return) the single open payment attempt for an order. */
+  async startReattempt(customerId:string,orderId:string) {
+    const gateway=this.requireGateway();
+    return this.transaction(async c=>{
+      const row=(await c.query(`SELECT a.id,d.full_fee_paise,u.phone FROM orders o JOIN users u ON u.id=o.customer_id
+        JOIN deliveries d ON d.order_id=o.id JOIN delivery_attempts a ON a.delivery_id=d.id
+        WHERE o.id=$1 AND o.customer_id=$2 AND o.status='placed' AND d.status='failed'
+        AND a.attempt_no=1 AND a.retry_until>$3 AND a.retry_paid_at IS NULL AND a.resolved_at IS NULL
+        AND a.status='failed_customer_unavailable' FOR UPDATE OF o,a`,[orderId,customerId,new Date(this.nowFn())])).rows[0];
+      if(!row)throw new HttpError(409,'No payable reattempt');
+      const prior=(await c.query("SELECT * FROM payments WHERE order_id=$1 AND status='created'",[orderId])).rows[0];
+      if(prior && (prior.purpose!=='reattempt'||prior.gateway!==gateway.name))
+        throw new HttpError(409,'Different checkout still open');
+      const amountPaise=Number(row.full_fee_paise);
+      if(!amountPaise)throw new HttpError(409,'No fee to collect');
+      const created=await gateway.createOrder({orderId:row.id,customerId,customerPhone:row.phone,
+        amountPaise,existingGatewayOrderId:prior?.gateway_order_id});
+      if(prior && prior.gateway_order_id!==created.gatewayOrderId)throw new HttpError(409,'Reference changed');
+      if(!prior)await c.query(`INSERT INTO payments(order_id,purpose,gateway,gateway_order_id,amount_paise)
+        VALUES($1,'reattempt',$2,$3,$4)`,[orderId,gateway.name,created.gatewayOrderId,amountPaise]);
+      return {orderId,amountPaise,...created};
+    });
+  }
+
   async startPayment(customerId: string, orderId: string) {
     const gateway = this.requireGateway();
     const minutes = await this.unpaidMinutes();
@@ -107,7 +130,7 @@ export class PaymentService {
       );
     let order = (await read()).rows[0];
     if (!order) throw new HttpError(404, 'Order not found');
-    if (order.status === 'pending_payment' && this.gateway) {
+    if ((order.status === 'pending_payment' || order.status==='placed') && this.gateway) {
       // A gateway outage must not break this page; the next check tries again.
       await this.poll(orderId).catch(() => undefined);
       order = (await read()).rows[0]!;
@@ -175,8 +198,8 @@ export class PaymentService {
    * anything else (late, paid twice, wrong amount) is marked for refund.
    */
   private async applyCapture(client: PoolClient, gatewayName: string, capture: Capture) {
-    const found = await client.query<{ order_id: string }>(
-      `SELECT "order_id" FROM "payments"
+    const found = await client.query<{ order_id: string; purpose:string }>(
+      `SELECT "order_id",purpose FROM "payments"
        WHERE "gateway" = $1 AND "gateway_order_id" = $2 LIMIT 1`,
       [gatewayName, capture.gatewayOrderId],
     );
@@ -196,8 +219,8 @@ export class PaymentService {
 
     const open = await client.query<{ id: string; amount_paise: string }>(
       `SELECT "id", "amount_paise" FROM "payments"
-       WHERE "order_id" = $1 AND "gateway" = $2 AND "status" = 'created' FOR UPDATE`,
-      [orderId, gatewayName],
+       WHERE "order_id" = $1 AND "gateway" = $2 AND "gateway_order_id"=$3 AND "status" = 'created' FOR UPDATE`,
+      [orderId, gatewayName,capture.gatewayOrderId],
     );
     const openId = open.rows[0]?.id;
     const values = [
@@ -215,13 +238,18 @@ export class PaymentService {
       : await client.query<{ id: string }>(
           `INSERT INTO "payments"
              ("gateway_payment_id", "amount_paise", "captured_at", "order_id", "gateway",
-              "gateway_order_id", "status")
-           VALUES ($1, $2, $3, $4, $5, $6, 'captured') RETURNING "id"`,
-          [...values, orderId, gatewayName, capture.gatewayOrderId],
+              "gateway_order_id", "status", "purpose")
+           VALUES ($1, $2, $3, $4, $5, $6, 'captured', $7) RETURNING "id"`,
+          [...values, orderId, gatewayName, capture.gatewayOrderId,found.rows[0]!.purpose],
         );
     const paymentId = saved.rows[0]!.id;
 
-    const confirms =
+    const retry=found.rows[0]!.purpose==='reattempt';
+    const applied=retry && openId && order.status==='placed' && (await client.query(`UPDATE delivery_attempts a
+      SET retry_paid_at=$2,extra_fee_paise=$3 FROM deliveries d WHERE d.order_id=$1 AND d.id=a.delivery_id
+      AND d.status='failed' AND a.attempt_no=1 AND a.retry_until>$2 AND a.retry_paid_at IS NULL
+      AND a.resolved_at IS NULL AND d.full_fee_paise=$3`,[orderId,new Date(this.nowFn()),capture.amountPaise])).rowCount;
+    const confirms = !retry &&
       order.status === 'pending_payment' &&
       capture.amountPaise === Number(order.total_payable_paise);
     await postLedger(client, {
@@ -229,10 +257,11 @@ export class PaymentService {
       orderId,
       key: `capture:${gatewayName}:${capture.gatewayPaymentId}`,
       debit: 'GATEWAY_CLEARING',
-      credit: confirms ? 'ORDER_HOLD' : 'CUSTOMER_REFUND_PAYABLE',
+      credit: confirms || applied ? 'ORDER_HOLD' : 'CUSTOMER_REFUND_PAYABLE',
       amountPaise: capture.amountPaise,
     });
 
+    if(applied)return 'confirmed';
     if (confirms) {
       const graceSeconds = await client.query<{ value: number }>(
         `SELECT "value" FROM "settings" WHERE "key" = 'orders.cancel_grace_seconds'`,
@@ -254,7 +283,7 @@ export class PaymentService {
        VALUES ($1, $2, $3, 'other')`,
       [orderId, paymentId, capture.amountPaise],
     );
-    if (order.status === 'cancelled') {
+    if (order.status === 'cancelled' && !retry) {
       await client.query(`UPDATE "orders" SET "payment_status" = 'paid' WHERE "id" = $1`, [
         orderId,
       ]);

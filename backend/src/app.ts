@@ -1,3 +1,7 @@
+import {registerSettlements} from './routes/settlements.js';
+import {registerAccounts} from './routes/accounts.js';
+import {registerTrips} from './routes/trips.js';
+import { registerAvailability } from './routes/availability.js';
 import { registerReporting } from './routes/admin-reporting.js';
 import { registerReviews } from './routes/admin-reviews.js';
 import { registerDashboard } from './routes/admin-dashboard.js';
@@ -169,8 +173,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   // 4. Routes.
   registerAdminAuth(app, options.pool, options.authTokenPepper, options.adminTotpKey, nowFn);
-  registerDashboard(app, options.pool, options.authTokenPepper, nowFn);
+  registerDashboard(app, options.pool, options.authTokenPepper, nowFn, settings);
+  registerAvailability(app, options.pool, options.authTokenPepper, nowFn, settings);
+  registerTrips(app,options.pool,options.authTokenPepper,nowFn,options.otpPepper);
+  registerAccounts(app,options.pool,options.authTokenPepper,nowFn,options.paymentGateway?.name === "mock" && process.env.NODE_ENV !== "production");
   registerReviews(app, options.pool, options.authTokenPepper, nowFn);
+  registerSettlements(app, options.pool, options.authTokenPepper, nowFn, options.paymentGateway?.name === "mock" && process.env.NODE_ENV !== "production");
   registerReporting(app, options.pool, options.authTokenPepper, nowFn);
   registerHealthRoutes(app, options.pool);
   registerAuthRoutes(app, {

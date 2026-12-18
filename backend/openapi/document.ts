@@ -200,7 +200,7 @@ function operation(o: Operation) {
     description: [access + '.', o.note].filter(Boolean).join(' '),
     security: securityRequirements,
     parameters,
-    ...(body ? { requestBody: { required: true, content: content(body, o.example) } } : {}),
+    ...(body ? { requestBody: { required: path !== '/seller/orders/{id}/accept', content: content(body, o.example) } } : {}),
     responses,
   };
 }

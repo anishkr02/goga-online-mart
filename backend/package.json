@@ -15,6 +15,7 @@
     "test": "vitest run",
     "openapi": "node --import tsx openapi/generate.ts",
     "seed:demo": "node --import tsx src/db/seed-demo.ts",
+    "seed:driver": "node --import tsx src/db/seed-driver.ts",
     "mock:pay": "node --import tsx src/db/mock-pay.ts"
   },
   "dependencies": {
