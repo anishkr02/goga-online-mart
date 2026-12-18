@@ -1,6 +1,5 @@
 "use client";
 
-import { GuidedInput } from "@/components/forms/GuidedInput";
 import {
   AlertTriangle,
   ArrowRight,
@@ -25,7 +24,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { api, read, rupees, ApiError } from "@/lib/nijomart/client";
-import { useDevice, useLoad, useAction, form, field, Login, Pager } from "../shared";
+import { useDevice, useLoad, useAction, form, field, Login } from "../shared";
 import "./seller.css";
 
 type View = "overview" | "orders" | "products" | "fines" | "finance";
@@ -138,7 +137,7 @@ function Desk() {
       </header>
       {shop.error && <div className="seller-notice">{shop.error}</div>}
       {current?.status === "approved" ? (
-        <SellerWorkspace shop={current} />
+        <SellerWorkspace shop={current} refreshShop={shop.refresh} />
       ) : current?.status === "pending_verification" ? (
         <ApplicationStatus shop={current} />
       ) : current?.status === "rejected" ? (
@@ -187,10 +186,10 @@ function ApplicationForm({ refresh, task, rejection }: { refresh: () => void; ta
         });
       }}>
         <div className="seller-form-grid">
-          <label>Shop name< input name="name" minLength={2} maxLength={80} required placeholder="Enter your shop name" /></label>
-          <label>Shop address< input name="address" minLength={5} maxLength={500} required placeholder="Full shop address" /></label>
-          <label>Latitude< input name="lat" type="number" step="any" min={-90} max={90} required placeholder="e.g. 27.5" /></label>
-          <label>Longitude< input name="lng" type="number" step="any" min={-180} max={180} required placeholder="e.g. 94.5" /></label>
+          <label>Shop name<input name="name" minLength={2} maxLength={80} required placeholder="Enter your shop name" /></label>
+          <label>Shop address<input name="address" minLength={5} maxLength={500} required placeholder="Full shop address" /></label>
+          <label>Latitude<input name="lat" type="number" step="any" min={-90} max={90} required placeholder="e.g. 27.5" /></label>
+          <label>Longitude<input name="lng" type="number" step="any" min={-180} max={180} required placeholder="e.g. 94.5" /></label>
         </div>
         <div><button className="seller-btn" disabled={task.busy}>Submit application <ArrowRight size={15}/></button></div>
       </form>
@@ -198,7 +197,7 @@ function ApplicationForm({ refresh, task, rejection }: { refresh: () => void; ta
   );
 }
 
-function SellerWorkspace({ shop }: { shop: Shop }) {
+function SellerWorkspace({ shop, refreshShop }: { shop: Shop; refreshShop: () => void }) {
   const [view, setView] = useState<View>("overview");
   const orders = useLoad("seller-orders", () => read(api.GET("/seller/orders")));
   const products = useLoad("seller-products", () => read(api.GET("/seller/products", { params: { query: { offset: 0, limit: 100 } } })));
@@ -228,7 +227,6 @@ function SellerWorkspace({ shop }: { shop: Shop }) {
     orders.refresh();
   }
 
-  const openViews = navigation.filter((item) => !item.disabled);
   return (
     <div className="seller-workspace">
       <aside className="seller-sidebar" aria-label="Seller navigation">
@@ -266,8 +264,8 @@ function SellerWorkspace({ shop }: { shop: Shop }) {
             <button className="seller-btn secondary small" disabled={task.busy}
               onClick={() => task.run(async () => {
                 await read(api.PATCH("/seller/shop", { body: { isOpen: !shop.isOpen } }));
+                refreshShop();
                 refreshAll();
-                window.location.reload();
               })}>
               <Power size={13}/>{shop.isOpen ? "Close shop" : "Open shop"}
             </button>
