@@ -421,6 +421,46 @@ export const routes = [
     "AdminBearer"
   ],
   [
+    "GET",
+    "/admin/attempts",
+    "AdminBearer"
+  ],
+  [
+    "GET",
+    "/seller/returns",
+    "DeviceBearer"
+  ],
+  [
+    "POST",
+    "/driver/stops/{id}/arrive",
+    "DeviceBearer"
+  ],
+  [
+    "POST",
+    "/admin/attempts/{id}/close",
+    "AdminBearer"
+  ],
+  [
+    "POST",
+    "/admin/attempts/{id}/dispose",
+    "AdminBearer"
+  ],
+  [
+    "POST",
+    "/seller/attempts/{id}/return",
+    "DeviceBearer"
+  ],
+  [
+    "POST",
+    "/admin/refunds/{id}/retry",
+    "AdminBearer"
+  ],
+  [
+    "POST",
+    "/orders/{id}/reattempt",
+    "DeviceBearer"
+  ],
+  [
     "POST",
     "/driver/trips/{id}/check-in",
     "DeviceBearer"
