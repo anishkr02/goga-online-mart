@@ -125,7 +125,7 @@ function Desk() {
 
   return (
     <div>
-      <header className="seller-heading">
+      <section className="seller-heading">
         <div>
           <div className="seller-eyebrow">NijoMart · Seller workspace</div>
           <h1 className="seller-title">Your business, at a glance.</h1>
@@ -134,7 +134,7 @@ function Desk() {
         <div className="seller-actions">
           <button className="seller-btn secondary" onClick={shop.refresh}><RefreshCw size={14}/> Refresh</button>
         </div>
-      </header>
+      </section>
       {shop.error && <div className="seller-notice">{shop.error}</div>}
       {current?.status === "approved" ? (
         <SellerWorkspace shop={current} refreshShop={shop.refresh} />
