@@ -3214,6 +3214,14 @@ status: "pending_verification" | "approved" | "rejected" | "draft" | "agreement_
 rejectionReason: string | null;
 openingTime: string | null;
 closingTime: string | null;
+memberRole: "owner" | "manager";
+} | {
+shopId: string;
+name: string;
+isOpen: boolean;
+addressText: string;
+status: "approved";
+memberRole: "staff";
 };
 };
 };
@@ -3721,7 +3729,11 @@ id: string;
 shop_id: string;
 status: "awaiting_shop" | "accepted" | "ready_for_pickup";
 items_total_paise: string;
-seller_payable_paise: string;
+seller_payable_paise?: string;
+member_role: "owner" | "manager" | "staff";
+accepted_at: string | null;
+prep_minutes: number;
+ready_deadline: string | null;
 order_no: string;
 mode: "on_demand" | "window";
 slot_start: string | null;

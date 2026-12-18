@@ -567,6 +567,49 @@ describe('seller order lifecycle (real Postgres)', () => {
     await other.post('stops/' + next.stops[0].id + '/pickup');
     expect((await other.post('trips/' + next.id + '/release')).statusCode).toBe(409);
   });
+  it('rehearses a single delivery with four separate authenticated accounts', async () => {
+    const order = await placedOrder();
+    const raw = generateOpaqueToken();
+    const seller = { authorization: 'Bearer ' + raw };
+    await db.pool.query(
+      `INSERT INTO device_sessions(user_id,device_id_hash,refresh_hash,expires_at)
+       SELECT seller_user_id,'seller-test',$1,$2 FROM shops`,
+      [hmacSha256Hex(PEPPER,raw), new Date(nowMs + 3600000)],
+    );
+    await db.pool.query(`INSERT INTO shop_members(shop_id,user_id,member_role)
+      SELECT id,seller_user_id,'owner' FROM shops`);
+    const admin = await reviewer();
+    const driver = await courier(1);
+    const getOrder = () => request('/admin/orders/' + order.orderId, 'GET', undefined, admin);
+    const listed = await request('/seller/orders', 'GET', undefined, seller);
+    const shopOrder = listed.json()[0].id;
+    expect((await getOrder()).json().shops[0].id).toBe(shopOrder);
+    expect((await request('/seller/orders', 'GET')).json()).toEqual([]);
+    await tick();
+    expect((await driver.work()).offers).toHaveLength(0);
+    const path = '/seller/orders/' + shopOrder;
+    expect((await request(path + '/accept','POST',{prepMinutes:8},seller)).statusCode).toBe(200);
+    await tick();
+    const offer = (await driver.work()).offers[0];
+    expect((await driver.post('offers/' + offer.id + '/accept')).statusCode).toBe(200);
+    const trip = (await driver.work()).active;
+    expect((await request(path + '/ready','POST',{},seller)).statusCode).toBe(200);
+    expect((await driver.post('stops/' + trip.stops[0].id + '/pickup')).statusCode).toBe(200);
+    const codePath = '/orders/' + order.orderId + '/delivery-code';
+    expect((await request(codePath,'POST',{},seller)).statusCode).toBe(409);
+    const code = (await request(codePath,'POST')).json().code;
+    const deliver = () => driver.post('trips/' + trip.id + '/deliver',{code});
+    expect((await deliver()).statusCode).toBe(200);
+    expect((await deliver()).statusCode).toBe(409);
+    expect((await getOrder()).json()).toMatchObject({
+      id:order.orderId, payment_status:'paid', status:'completed',
+      shops:[{id:shopOrder,status:'delivered'}],
+    });
+    expect((await one("SELECT count(*) FROM inventory_movements WHERE movement_type='commit'")).count).toBe('1');
+    const earnings = await db.pool.query('SELECT driver_id,trip_id FROM driver_earnings');
+    expect(earnings.rows).toEqual([{driver_id:driver.uid, trip_id:trip.id}]);
+  });
+
   it('keeps proof customer-only and completes and credits exactly once', async () => {
     const { o, d, trip, collect } = await assigned();
     const issue = (headers = auth()) =>
@@ -666,6 +709,12 @@ describe('seller order lifecycle (real Postgres)', () => {
     await tick();
     expect(await one('SELECT id FROM trips')).toBeUndefined();
     expect((await request('/seller/orders/'+o.id+'/accept','POST',{prepMinutes:15})).statusCode).toBe(200);
+    const accepted = (await request('/seller/orders')).json()[0];
+    expect(accepted.member_role).toBe('owner');
+    expect(accepted.seller_payable_paise).toBeDefined();
+    expect(accepted.prep_minutes).toBe(15);
+    expect(Date.parse(accepted.accepted_at)).toBe(nowMs);
+    expect(Date.parse(accepted.ready_deadline)).toBe(nowMs + 1200000);
     nowMs+=419999;
     await tick();
     expect(await one('SELECT id FROM trips')).toBeUndefined();
@@ -934,6 +983,19 @@ describe('seller order lifecycle (real Postgres)', () => {
   });
   it('allows staff to accept and mark ready but prevents rejection, cancellation and backwards transitions', async () => {
     const o = await prepare('staff');
+    const profile = await request('/seller/shop');
+    expect(profile.statusCode, profile.body).toBe(200);
+    expect(profile.json()).toEqual({
+      shopId: o.shopId, name: 'Shop', addressText: 'Test', status: 'approved', isOpen: true, memberRole: 'staff',
+    });
+    expect((await app.inject({
+      method: 'PATCH', url: '/seller/shop', headers: auth(), payload: { isOpen: false },
+    })).statusCode).toBe(404);
+    expect((await one('SELECT is_open FROM shops')).is_open).toBe(true);
+    const pending = (await request('/seller/orders')).json()[0];
+    expect(pending.member_role).toBe('staff');
+    expect(pending).not.toHaveProperty('seller_payable_paise');
+    expect(pending.ready_deadline).toBeNull();
     expect(
       (await app.inject({ method: 'GET', url: '/seller/orders', headers: auth() })).json(),
     ).toHaveLength(1);
@@ -952,6 +1014,8 @@ describe('seller order lifecycle (real Postgres)', () => {
   it('rejects access after membership removal', async () => {
     const o = await prepare();
     await db.pool.query('UPDATE shop_members SET is_active=false');
+    expect((await request('/seller/shop')).statusCode).toBe(404);
+    expect((await request('/seller/orders')).json()).toEqual([]);
     expect((await call(o.id, 'accept')).statusCode).toBe(403);
   });
   it('refunds all fees exactly once on competing seller cancellations', async () => {

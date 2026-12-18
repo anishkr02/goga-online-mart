@@ -386,7 +386,12 @@ route('post /seller/apply', 'Submit a shop for approval', device, obj(shop), {
   created: true,
   body: shops.applicationSchema,
 });
-route('get /seller/shop', 'Read your shop profile', owner, obj(shop));
+route('get /seller/shop', 'Read the managed shop or a limited staff profile', member,
+  z.union([
+    obj({ ...shop, memberRole: z.enum(['owner', 'manager']) }),
+    obj({ ...publicShop, addressText: str, status: z.literal('approved'), memberRole: z.literal('staff') }),
+  ]),
+);
 route('patch /seller/shop', 'Change shop details or opening state', owner, obj(shop), {
   body: shops.changesSchema,
   example: { isOpen: true },
@@ -486,7 +491,11 @@ route(
       shop_id: id,
       status: z.enum(['awaiting_shop', 'accepted', 'ready_for_pickup']),
       items_total_paise: money,
-      seller_payable_paise: money,
+      seller_payable_paise: money.optional(),
+      member_role: z.enum(['owner', 'manager', 'staff']),
+      accepted_at: maybeTime,
+      prep_minutes: n,
+      ready_deadline: maybeTime,
       order_no: money,
       mode,
       slot_start: maybeTime,

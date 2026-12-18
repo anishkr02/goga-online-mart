@@ -25,9 +25,29 @@
 | 17 | 8 | End-to-end verification | Rehearse success, partial rejection, lost callback and failed delivery. |
 | 18 | 8 | Gogamukh pilot | Pending operational review, approved live provider and launch decision. |
 
-## Next milestone
+## Stage 5 verification and Stage 6 plan
 
-Rehearse the local single-order flow across all roles. Verify foreground native GPS and stale-driver handling. Resolve unavailable-customer proof and retry rules before Stage 6 batching.
+Run the four-account rehearsal with `npm --prefix backend test -- tests/seller-orders.test.ts -t rehearses`. It covers mock payment, seller acceptance, dispatch, pickup, delivery code, duplicate handover protection, inventory, driver credit and admin order history in a disposable PostgreSQL database.
+
+Before enabling batching, rehearse the client flow with separate sessions. Verify real foreground GPS, stale fixes, offline/reconnect and shop arrival on a phone. Check the seller, driver, admin and customer recovery controls, including calls, returns and a paid retry. Keep emergency escalation and native notifications on the Stage 5 checklist.
+
+### Stage 6A ? Evaluate two scheduled orders first
+
+Start with a read-only comparison. Use two paid, ready orders with overlapping delivery windows and nearby shops. Keep on-demand and hot-food trips separate. Do not create offers or change assignments during evaluation.
+
+| Scenario | Expected decision |
+|---|---|
+| Two ordinary orders, two bag units available, same zone and feasible route | Accept the pair |
+| One ordinary multi-shop order and one bulky order needing two units, only two units available | Reject for capacity |
+| Either order already assigned, unpaid, awaiting a shop or out of window | Exclude it |
+| Additional route time exceeds 10 minutes, a delivery misses its slot or the first pickup is more than 45 minutes before a drop-off | Reject for time |
+| Vehicle distance limit exceeded or zone compatibility unknown | Keep separate |
+
+Use the existing batch settings for the six-order cap, 45-minute limit, 10-minute detour and 1.3 distance factor. Count a normal order as one unit. Decide how the catalogue identifies two- and three-unit bulky orders before replacing the current shop-count estimate. Compare routes with pickup-before-drop-off precedence and driver approach distance. Return stop order, capacity usage, estimated delivery times and a rejection reason for every failed constraint.
+
+### Stage 6B onward
+
+Validate the chosen route, then recheck assignment, stock, driver location and capacity in one transaction. Adapt single-delivery trip assumptions before enabling shared offers. Test two drivers racing for the same batch, a late seller, a rejected pickup and one unavailable customer while the remaining deliveries continue. Verify one code and one settlement record per eligible attempt. Expand beyond pairs only after these cases pass.
 
 ## Release checks
 
