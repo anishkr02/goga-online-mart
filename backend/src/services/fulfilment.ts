@@ -16,7 +16,7 @@ export function pickup(pool: Pool, a: AuthContext, id: string, clock: () => numb
   return transaction(pool, async (c) => {
     const row = (
       await c.query(
-        `SELECT o.id,s.trip_id,s.shop_order_id,so.status FROM orders o JOIN deliveries de ON de.order_id=o.id
+        `SELECT o.id,de.attempt_no,s.trip_id,s.shop_order_id,so.status FROM orders o JOIN deliveries de ON de.order_id=o.id
  JOIN trips t ON t.id=de.trip_id JOIN trip_stops s ON s.trip_id=t.id JOIN shop_orders so ON so.id=s.shop_order_id AND so.order_id=o.id
  WHERE s.id=$1 AND t.driver_id=$2 AND t.status IN ('assigned','in_progress') AND s.kind='pickup'
  AND o.status='placed' AND o.payment_status IN ('paid','partially_refunded') AND de.status IN ('assigned','picked_up')
@@ -46,7 +46,7 @@ export function pickup(pool: Pool, a: AuthContext, id: string, clock: () => numb
       "SELECT product_id,reserved_delta FROM inventory_movements WHERE shop_order_id=$1 AND movement_type='reserve' ORDER BY product_id",
       [row.shop_order_id],
     );
-    for (const line of lines.rows) {
+    for (const line of row.attempt_no===2 ? [] : lines.rows) {
       const result = await c.query(
         `WITH updated AS (UPDATE inventory SET quantity_reserved=quantity_reserved-$2 WHERE product_id=$1 AND quantity_reserved>=$2 RETURNING *)
  INSERT INTO inventory_movements(product_id,movement_type,available_delta,reserved_delta,available_after,reserved_after,shop_order_id)
@@ -146,7 +146,7 @@ export async function deliver(
       return false;
     }
     await c.query('UPDATE delivery_otps SET verified_at=$2 WHERE delivery_id=$1', [de.id, now]);
-    await c.query('UPDATE trip_stops SET completed_at=$2 WHERE delivery_id=$1', [de.id, now]);
+    await c.query('UPDATE trip_stops SET completed_at=$2 WHERE delivery_id=$1 AND trip_id=$3', [de.id, now,trip]);
     await c.query(
       "UPDATE shop_orders SET status='delivered' WHERE order_id=$1 AND status='picked_up'",
       [de.order_id],
@@ -163,7 +163,7 @@ export async function deliver(
     const attempt = (
       await c.query(
         `INSERT INTO delivery_attempts(delivery_id,trip_id,driver_id,attempt_no,status,proof_ok,ended_at)
- VALUES($1,$2,$3,1,'delivered',true,$4) ON CONFLICT(delivery_id,attempt_no) DO UPDATE
+ VALUES($1,$2,$3,(SELECT attempt_no FROM deliveries WHERE id=$1),'delivered',true,$4) ON CONFLICT(delivery_id,attempt_no) DO UPDATE
  SET status='delivered',proof_ok=true,ended_at=excluded.ended_at
  WHERE delivery_attempts.status='in_progress' AND delivery_attempts.trip_id=excluded.trip_id AND delivery_attempts.driver_id=excluded.driver_id RETURNING id`,
         [de.id, trip, a.userId, now],

@@ -22,7 +22,8 @@ export function registerSellerOrders(
       const { id } = params.parse(req.params);
       const reason =
         action === 'reject' || action === 'cancel' ? rejection.parse(req.body).reason : undefined;
-      return service.change(req.auth!.userId, id, action, reason);
+      return service.change(req.auth!.userId, id, action, reason,
+        action==='accept' ? z.object({prepMinutes:z.number().int().min(0).max(20).optional()}).strict().parse(req.body ?? {}).prepMinutes : undefined);
     });
   }
   app.post('/admin/shops/:id/reopen', { preHandler: [adminGuard(pool, pepper, now, ['operations'])] }, async (req) =>

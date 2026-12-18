@@ -60,7 +60,7 @@ async function eligible(
  JOIN orders o ON o.id=de.order_id CROSS JOIN bounds WHERE ${onlineSql}
  AND d.user_id<>o.customer_id AND d.bag_capacity_units>=t.bag_units_total
  AND ($4::uuid IS NULL OR (ds.id=$4 AND ds.refresh_hash=$5))
- AND NOT EXISTS(SELECT FROM trip_stops prev JOIN trips old ON old.id=prev.trip_id WHERE prev.delivery_id=de.id AND old.status='cancelled' AND old.driver_id=d.user_id)
+ AND NOT EXISTS(SELECT FROM trip_stops prev JOIN trips old ON old.id=prev.trip_id WHERE prev.delivery_id=de.id AND old.status='cancelled' AND old.cancel_reason IS DISTINCT FROM 'Shop wait exceeded' AND old.driver_id=d.user_id)
  AND NOT EXISTS(SELECT FROM trips busy WHERE busy.driver_id=d.user_id AND busy.status IN ('assigned','in_progress'))
  AND NOT EXISTS(SELECT FROM trip_offers f WHERE f.trip_id=t.id AND f.driver_id=d.user_id AND f.status='rejected')
  ORDER BY d.user_id ${auth ? 'FOR UPDATE OF l' : ''}`,
@@ -120,6 +120,7 @@ export async function assignEscalated(c: PoolClient, trip: string, driverId: str
 
 // A single order lock serializes seller decisions, refunds, dispatch and pickup.
 export async function dispatch(pool: Pool, clock = Date.now) {
+  await releaseWaitingDrivers(pool,clock);
   await checkMissedResponses(pool,clock);
   await pool.query(
     "UPDATE trip_offers f SET status='expired' WHERE f.status IN ('offered','seen') AND f.expires_at<=$1 AND EXISTS(SELECT FROM deliveries de JOIN orders o ON o.id=de.order_id WHERE de.trip_id=f.trip_id AND o.slot_end<=$1)",
@@ -133,7 +134,7 @@ export async function dispatch(pool: Pool, clock = Date.now) {
     `SELECT o.id FROM orders o LEFT JOIN deliveries de ON de.order_id=o.id
  LEFT JOIN trips t ON t.id=de.trip_id WHERE ${paid}
  AND (o.mode='on_demand' OR (o.slot_start <= $1::timestamptz+interval '30 minutes' AND o.slot_end>$1))
- AND (de.id IS NULL OR (de.status='offered' AND t.status='offered' AND t.escalated_at IS NULL))
+ AND (de.id IS NULL OR de.status='pending_dispatch' OR (de.status='offered' AND t.status='offered' AND t.escalated_at IS NULL))
  AND EXISTS(SELECT FROM shop_orders WHERE order_id=o.id AND status IN ('awaiting_shop','accepted','ready_for_pickup'))
  AND (o.mode='on_demand' OR NOT EXISTS(SELECT FROM shop_orders WHERE order_id=o.id AND status IN ('awaiting_shop','accepted')))
  ORDER BY o.placed_at`,
@@ -152,7 +153,7 @@ export async function dispatch(pool: Pool, clock = Date.now) {
       if (o.mode === 'window' && (+o.slot_start > +now + 1800000 || +o.slot_end <= +now)) return;
       const shops = (
         await c.query(
-          `SELECT so.id,so.status,s.lat,s.lng FROM shop_orders so JOIN shops s ON s.id=so.shop_id WHERE so.order_id=$1 AND so.status NOT IN ('rejected','cancelled') ORDER BY so.id`,
+          `SELECT so.id,so.status,so.accepted_at,so.prep_minutes,so.wait_flagged_at,so.ready_at,s.lat,s.lng FROM shop_orders so JOIN shops s ON s.id=so.shop_id WHERE so.order_id=$1 AND so.status NOT IN ('rejected','cancelled') ORDER BY so.id`,
           [id],
         )
       ).rows;
@@ -160,19 +161,30 @@ export async function dispatch(pool: Pool, clock = Date.now) {
         !shops.length ||
         shops.some(
           (s) =>
-            s.status !== 'ready_for_pickup' && !(o.mode === 'on_demand' && ['awaiting_shop','accepted'].includes(s.status)),
+            s.status !== 'ready_for_pickup' && !(o.mode === 'on_demand' && s.status==='accepted'),
         )
       )
         return;
       let t = (
         await c.query(
-          'SELECT t.*,de.status AS delivery FROM deliveries de LEFT JOIN trips t ON t.id=de.trip_id WHERE de.order_id=$1',
+          'SELECT t.*,de.id AS delivery_id,de.attempt_no,de.status AS delivery FROM deliveries de LEFT JOIN trips t ON t.id=de.trip_id WHERE de.order_id=$1',
           [id],
         )
       ).rows[0];
-      // First on-demand search starts at capture. Retries get a fresh clock.
-      const start = !t && o.mode === 'on_demand' ? o.placed_at : t?.created_at ?? now;
-      if (!t) {
+      const n = await policy(c);
+      const opens = o.mode==='window' ? now : new Date(Math.max(
+        Number(o.last_shop_removed_at ?? 0),
+        ...shops.map(s => {
+        if (s.status==='accepted' && (+now >= +s.accepted_at+1200000 || s.wait_flagged_at)) return Infinity;
+        if (s.wait_flagged_at || t?.attempt_no===2) return +s.ready_at;
+        const delay = s.prep_minutes > n('on_demand_prep_guard_minutes') ? Math.max(0,s.prep_minutes-8) : 0;
+        const eta = +s.accepted_at + delay*60000;
+        return s.ready_at ? Math.min(eta,+s.ready_at) : eta;
+      })));
+      if(!Number.isFinite(+opens) || opens>now) return;
+      const start = t && t.created_at>opens ? t.created_at : opens;
+      if (!t || t.delivery==='pending_dispatch') {
+        const retry=t?.delivery_id;
         const pay = driverEarningPaise(parsePricingRules(o.rules), Number(o.delivery_fee_paise));
         t = (
           await c.query(
@@ -180,7 +192,8 @@ export async function dispatch(pool: Pool, clock = Date.now) {
             [o.mode, o.zone_id, shops.length, pay, now],
           )
         ).rows[0];
-        const de = (
+        const de = retry ? (await c.query(`UPDATE deliveries SET trip_id=$2,status='offered',bag_units=$3
+          WHERE id=$1 AND status='pending_dispatch' RETURNING id`,[retry,t.id,shops.length])).rows[0] : (
           await c.query(
             `INSERT INTO deliveries(order_id,trip_id,mode,status,full_fee_paise,driver_earning_paise,bag_units,is_hot_food)
  VALUES($1,$2,$3,'offered',$4,$5,$6,$7) RETURNING id`,
@@ -198,7 +211,6 @@ export async function dispatch(pool: Pool, clock = Date.now) {
           [t.id, seq, de.id, o.delivery_lat, o.delivery_lng],
         );
       } else if (t.status !== 'offered' || t.delivery !== 'offered' || t.escalated_at) return;
-      const n = await policy(c);
       let round = Number(t.offer_round),
         until = t.round_until;
       if (!until || until <= now) {
@@ -248,7 +260,7 @@ export async function dispatch(pool: Pool, clock = Date.now) {
         );
         room--;
       }
-    });
+    }).catch(err=>console.error('Dispatch order failed',id,err));
 }
 export async function verifyDriver(c: PoolClient, a: AuthContext, clock: () => number) {
   const result = await c.query(
@@ -309,7 +321,7 @@ export function respond(
 }
 
 // Keep the previous trip and offers as history. Move only the uncollected delivery.
-export async function reoffer(c: PoolClient, id: string, now: Date, driver?: string) {
+export async function reoffer(c: PoolClient, id: string, now: Date, driver?: string, waiting = false) {
   const row = (
     await c.query(
       `SELECT o.id,o.slot_end FROM orders o JOIN deliveries de ON de.order_id=o.id
@@ -323,14 +335,14 @@ export async function reoffer(c: PoolClient, id: string, now: Date, driver?: str
   const closed = await c.query(
     `UPDATE trips SET status='cancelled',cancelled_at=$2,
  cancel_reason=CASE WHEN $3::uuid IS NULL THEN 'Operations retry' ELSE 'Driver released before pickup' END,
- cancel_counts_against_driver=($3::uuid IS NOT NULL AND assigned_at < $2::timestamptz-
+ cancel_counts_against_driver=(NOT $4 AND $3::uuid IS NOT NULL AND assigned_at < $2::timestamptz-
  (SELECT value::text::int FROM settings WHERE key='driver.free_cancel_seconds')*interval '1 second')
  WHERE id=$1 AND ((status='offered' AND escalated_at IS NOT NULL AND $3::uuid IS NULL)
  OR (status='assigned' AND driver_id=$3))`,
-    [id, now, driver ?? null],
+    [id, now, driver ?? null, waiting],
   );
   if (!closed.rowCount) conflict('Only uncollected trips can be reoffered');
-  if(driver){
+  if(driver && !waiting){
     // Serialize the seven-day count. No automatic financial penalty.
     await c.query(`UPDATE driver_profiles SET lower_priority_until=$2::timestamptz+
     (SELECT value::text::integer FROM settings WHERE key='driver.lower_priority_hours')*interval '1 hour'
@@ -379,5 +391,27 @@ async function checkMissedResponses(pool:Pool,clock:()=>number){
  if(!stale.rowCount)return;
  await reoffer(c,r.id,now,r.driver_id);
  await c.query("UPDATE trips SET cancel_reason='Missed driver check-in' WHERE id=$1",[r.id]);
- })
+ }).catch(err=>console.error('Missed response failed',r.oid,err));
+}
+
+async function releaseWaitingDrivers(pool:Pool,clock:()=>number) {
+  const due = `FROM trip_stops s JOIN shop_orders so ON so.id=s.shop_order_id
+    JOIN deliveries d ON d.order_id=so.order_id AND d.trip_id=s.trip_id
+    JOIN trips t ON t.id=d.trip_id WHERE d.mode='on_demand' AND d.status IN ('assigned','picked_up')
+    AND so.status='accepted' AND so.wait_flagged_at IS NULL AND s.arrived_at +
+    (SELECT value::int FROM settings WHERE key='waiting.on_demand_wait_minutes')*interval '1 minute'<=$1`;
+  const rows=await pool.query('SELECT s.id,so.order_id '+due,[new Date(clock())]);
+  for(const r of rows.rows) await transaction(pool,async c=>{
+    await c.query('SELECT id FROM orders WHERE id=$1 FOR UPDATE',[r.order_id]);
+    const now=new Date(clock());
+    const stop=(await c.query('SELECT so.id,d.status,t.id trip,t.driver_id '+due+' AND s.id=$2',[now,r.id])).rows[0];
+    if(!stop)return;
+    await c.query('UPDATE shop_orders SET wait_flagged_at=$2 WHERE id=$1',[stop.id,now]);
+    await c.query("INSERT INTO audit_logs(entity_type,entity_id,action) VALUES('shop_order',$1,'seller.driver_wait_exceeded')",[stop.id]);
+    // A collected parcel stays with its driver until dropoff.
+    if(stop.status==='assigned'){
+      await reoffer(c,stop.trip,now,stop.driver_id,true);
+      await c.query("UPDATE trips SET cancel_reason='Shop wait exceeded' WHERE id=$1",[stop.trip]);
+    }
+  }).catch(err=>console.error('Shop wait failed',r.id,err));
 }

@@ -24,6 +24,7 @@ export function registerTrips(
       reply.header('Cache-Control', 'private, no-store');
   });
   const driver = { preHandler: createRequireRole(pool, pepper, ['driver'], clock) };
+  app.post('/driver/stops/:id/arrive',driver,async req=>tripAction(pool,req.auth!,params.parse(req.params).id,'shop-arrival',clock));
   for(const action of ['check-in','arrive','unavailable'] as const)
    app.post('/driver/trips/:id/'+action,driver,async req=>tripAction(pool,req.auth!,params.parse(req.params).id,action,clock));
   app.post('/driver/trips/:id/release', driver, async (req) =>
@@ -79,7 +80,7 @@ export function registerTrips(
           await c.query(
             `SELECT t.id,t.status,CASE WHEN t.status='assigned' THEN ${deadlineSql} END AS "respondBy",
  (SELECT arrived_at FROM delivery_attempts WHERE delivery_id=de.id AND status='in_progress') AS "arrivedAt",
- EXISTS(SELECT 1 FROM delivery_attempts WHERE delivery_id=de.id AND reported_at IS NOT NULL) AS reported,t.est_driver_earning_paise AS "payPaise",
+ EXISTS(SELECT 1 FROM delivery_attempts WHERE delivery_id=de.id AND attempt_no=de.attempt_no AND reported_at IS NOT NULL) AS reported,t.est_driver_earning_paise AS "payPaise",
  (SELECT json_agg(json_build_object('id',s.id,'kind',s.kind,'lat',s.lat,'lng',s.lng,'ready',
  CASE WHEN s.kind='pickup' THEN so.status='ready_for_pickup' ELSE de.status='on_the_way' END,
  'label',COALESCE(sh.name||' · '||sh.address_text,o.delivery_address_text)) ORDER BY s.seq)

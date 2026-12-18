@@ -1,3 +1,4 @@
+import {recoverReturns} from './services/recovery.js';
 import {dispatch} from './services/dispatch.js';
 import { SellerOrders } from './services/seller-orders.js';
 import { buildApp } from './app.js';
@@ -41,8 +42,9 @@ async function main(): Promise<void> {
     sweeping = true;
     payments
       .cancelUnpaidOrders()
-      .then(() => refunds.processRefunds())
       .then(() => sellers.sweep())
+      .then(() => recoverReturns(pool))
+      .then(() => refunds.processRefunds())
       .catch((err) => app.log.error({ err }, 'Payment sweep failed'))
       .finally(() => {
         sweeping = false;

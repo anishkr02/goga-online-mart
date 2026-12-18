@@ -13,7 +13,7 @@ const refund = { refundId, gatewayOrderId: orderId, gatewayPaymentId: '812', amo
 const record = { refund_id: refundId, order_id: orderId, cf_payment_id: '812', cf_refund_id: '567',
   refund_amount: 1.01, refund_currency: 'INR', refund_status: 'SUCCESS' };
 const sandbox = (request: typeof fetch) => new CashfreeSandbox('test-client', 'placeholder', request);
-const env = loadEnv({ DATABASE_URL: 'test', OTP_PEPPER: 'a'.repeat(20), AUTH_TOKEN_PEPPER: 'b'.repeat(20) });
+const env = loadEnv({ NODE_ENV:'test', DATABASE_URL: 'test', OTP_PEPPER: 'a'.repeat(20), AUTH_TOKEN_PEPPER: 'b'.repeat(20) });
 
 describe('Cashfree sandbox contract without external requests', () => {
   it('preserves mock/off defaults and requires explicit sandbox configuration', () => {

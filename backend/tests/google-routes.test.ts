@@ -22,7 +22,7 @@ const estimate = () => new StraightLineProvider(1.7).distance(shop, customer);
 
 describe('Google Routes checkout', () => {
   it('keeps local mode when the optional key is blank', () => {
-    const env = loadEnv({ DATABASE_URL: 'test', OTP_PEPPER: 'a'.repeat(16),
+    const env = loadEnv({ NODE_ENV:'test', DATABASE_URL: 'test', OTP_PEPPER: 'a'.repeat(16),
       AUTH_TOKEN_PEPPER: 'b'.repeat(16), GOOGLE_ROUTES_API_KEY: '   ' });
     expect(env.GOOGLE_ROUTES_API_KEY).toBeFalsy();
   });

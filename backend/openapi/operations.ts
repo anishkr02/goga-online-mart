@@ -1,3 +1,4 @@
+import {evidence} from '../src/services/recovery.js';
 import * as acct from '../src/routes/accounts.js';
 import { locationSchema } from '../src/routes/availability.js';
 import { z } from 'zod';
@@ -523,7 +524,8 @@ for (const [action, title] of Object.entries({
                     ? 'ready_for_pickup'
                     : 'rejected',
             },
-      body: restricted ? explanation : undefined,
+      body: restricted ? explanation : action==='accept'?obj({prepMinutes:n.min(0).max(20).optional()}):undefined,
+      example:action==='accept'?{prepMinutes:10}:undefined,
       note: 'Use the shop order ID from GET /seller/orders.',
     },
   );
@@ -928,6 +930,17 @@ route('post /orders/{id}/delivery-code','Show the customer a delivery code after
 route('post /driver/trips/{id}/deliver','Verify the delivery code and record earnings',driverSession,ok,{body:obj({code:str.regex(/^[0-9]{6}$/)}).strict()});
 route('post /driver/trips/{id}/release','Release before the first pickup and restart dispatch',driverSession,ok);
 route('post /admin/dispatch/{id}/retry','Restart an escalated dispatch',ops,obj({id,ok:bool}));
+const recoveryReason=obj({reason:str.trim().min(5).max(500)}).strict();
+route('get /admin/attempts','Review unresolved customer absence reports',ops,list(obj({id,order_id:id,reported_at:time,status:str,retry_until:maybeTime,retry_paid_at:maybeTime,pending:n})));
+route('get /seller/returns','List pending returns for your shops',member,list(obj({attempt_id:id,shop_order_id:id,name_snapshot:str,qty:n,perishable:bool})));
+route('post /driver/stops/{id}/arrive','Start the five-minute wait after GPS verification at pickup',driverSession,ok);
+route('post /admin/attempts/{id}/close','Verify contact evidence, close attempt and credit driver once',ops,ok,{body:evidence,example:{reason:'Verified calls and delivery notice',calls:['2026-12-18T06:10:00Z','2026-12-18T06:14:00Z'],noticeAt:'2026-12-18T06:11:00Z'},note:'Fresh verification required. Verify distinct calls and notice against contact records.'});
+route('post /admin/attempts/{id}/dispose','Approve disposal of pending perishables only',ops,ok,{body:recoveryReason,note:'Fresh verification required.'});
+route('post /seller/attempts/{id}/return','Confirm goods returned to your shops',member,ok);
+route('post /admin/refunds/{id}/retry','Queue a provider-confirmed failed refund once',finance,ok,{body:recoveryReason,note:'Fresh verification required. Uses the existing refund liability.'});
+route('post /orders/{id}/reattempt','Pay one delivery fee for non-perishables only',device,z.union([
+ obj({...checkout,provider:str,paymentSessionId:str,environment:z.literal('sandbox')}),obj({...checkout,paymentUrl:str})
+]),{note:'Pay within 30 minutes of verified closure. Dispatch waits for goods reconciliation.'});
 route('post /driver/trips/{id}/check-in','Confirm a pre-pickup assignment',driverSession,ok);
 route('post /driver/trips/{id}/arrive','Record arrival near the customer pin',driverSession,ok);
 route('post /driver/trips/{id}/unavailable','Request operations review after the waiting period',driverSession,ok);

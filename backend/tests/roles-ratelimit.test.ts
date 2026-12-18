@@ -175,10 +175,13 @@ describe('Role guard and per-user rate limiter (real Postgres)', () => {
 
   it('respects TRUST_PROXY for unauthenticated X-Forwarded-For rate-limit buckets', async () => {
     const baseEnv = {
+    NODE_ENV:'test',
       DATABASE_URL: 'postgres://u:p@localhost:5432/nijomart_test',
       OTP_PEPPER: 'test-otp-pepper-0123456789abcdef',
       AUTH_TOKEN_PEPPER: AUTH_PEPPER,
     };
+    expect(()=>loadEnv({...baseEnv,NODE_ENV:undefined})).toThrow(/NODE_ENV/);
+    expect(()=>loadEnv({...baseEnv,NODE_ENV:'demo'})).toThrow(/NODE_ENV/);
     expect(loadEnv(baseEnv).APP_BASE_URL).toBe('');
     expect(loadEnv(baseEnv).TRUST_PROXY).toBe(false);
     expect(loadEnv({ ...baseEnv, TRUST_PROXY: '' }).TRUST_PROXY).toBe(false);

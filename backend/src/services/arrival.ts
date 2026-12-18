@@ -7,11 +7,16 @@ export function tripAction(
   pool: Pool,
   a: AuthContext,
   trip: string,
-  action: 'check-in' | 'arrive' | 'unavailable',
+  action: 'check-in' | 'arrive' | 'unavailable' | 'shop-arrival',
   clock: () => number,
 ) {
   return transaction(pool, async (c) => {
-    const row = (
+    const shop = action==='shop-arrival';
+    const row = shop ? (await c.query(`SELECT s.id,s.lat,s.lng,t.id trip FROM trip_stops s
+      JOIN trips t ON t.id=s.trip_id JOIN shop_orders so ON so.id=s.shop_order_id
+      JOIN orders o ON o.id=so.order_id JOIN deliveries d ON d.order_id=o.id AND d.trip_id=t.id
+      WHERE s.id=$1 AND t.driver_id=$2 AND t.status IN ('assigned','in_progress') AND o.mode='on_demand'
+      AND so.status='accepted' AND o.status='placed' FOR UPDATE OF o,t`,[trip,a.userId])).rows[0] : (
       await c.query(
         `SELECT de.id,o.id AS oid,o.delivery_lat AS lat,o.delivery_lng AS lng
  FROM orders o JOIN deliveries de ON de.order_id=o.id JOIN trips t ON t.id=de.trip_id
@@ -46,10 +51,15 @@ export function tripAction(
     ).rows[0];
     if (meters > policy.radius || point.accuracy_m == null || point.accuracy_m > policy.radius)
       conflict('Move closer to the pin or improve location accuracy.');
+    if(shop){
+      await c.query('UPDATE trip_stops SET arrived_at=coalesce(arrived_at,$2) WHERE id=$1',[trip,now]);
+      await c.query('UPDATE trips SET last_response_at=$2 WHERE id=$1',[row.trip,now]);
+      return {ok:true};
+    }
     if (action === 'arrive') {
       await c.query(
         `INSERT INTO delivery_attempts(delivery_id,attempt_no,driver_id,trip_id,arrived_at,distance_to_pin_m)
- VALUES($1,1,$2,$3,$4,$5) ON CONFLICT(delivery_id,attempt_no) DO NOTHING`,
+ VALUES($1,(SELECT attempt_no FROM deliveries WHERE id=$1),$2,$3,$4,$5) ON CONFLICT(delivery_id,attempt_no) DO NOTHING`,
         [row.id, a.userId, trip, now, meters],
       );
     } else {

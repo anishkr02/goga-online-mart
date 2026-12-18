@@ -1,3 +1,4 @@
+import {recoverReturns} from '../src/services/recovery.js';
 import { dispatch } from '../src/services/dispatch.js';
 import { adminSession } from './helpers/admin.js';
 import { SellerOrders } from '../src/services/seller-orders.js';
@@ -651,7 +652,7 @@ describe('seller order lifecycle (real Postgres)', () => {
     } finally {await gate.query('ROLLBACK');gate.release();}
   });
   it('skips expired rounds when the dispatch worker starts late', async()=>{
-    await prepare();
+    await call((await prepare()).id,'accept');
     nowMs+=185000;
     const d=await courier(1);
     await tick();
@@ -660,15 +661,157 @@ describe('seller order lifecycle (real Postgres)', () => {
     await tick();
     expect((await one('SELECT escalated_at FROM trips')).escalated_at).toBeTruthy();
   });
+  it('opens after acceptance and the preparation guard, with fresh offer time',async()=>{
+    const o=await prepare();
+    await tick();
+    expect(await one('SELECT id FROM trips')).toBeUndefined();
+    expect((await request('/seller/orders/'+o.id+'/accept','POST',{prepMinutes:15})).statusCode).toBe(200);
+    nowMs+=419999;
+    await tick();
+    expect(await one('SELECT id FROM trips')).toBeUndefined();
+    nowMs++;
+    const d=await courier(1);
+    await tick();
+    expect(Date.parse((await d.work()).offers[0].expiresAt)).toBe(nowMs+120000);
+  });
+  it('frees a waiting driver without a cancellation penalty, then redispatches only when ready',async()=>{
+    const {o,d,trip}=await assigned();
+    expect((await d.post('stops/'+trip.stops[0].id+'/arrive')).statusCode).toBe(200);
+    nowMs+=299999; await tick();
+    expect((await d.work()).active.id).toBe(trip.id);
+    nowMs++; await d.locate(); await tick();
+    expect((await d.work()).active).toBeNull();
+    expect((await d.work()).offers).toHaveLength(0);
+    expect((await one("SELECT cancel_counts_against_driver FROM trips WHERE status='cancelled'")).cancel_counts_against_driver).toBe(false);
+    await call(o.id,'ready');await tick();
+    expect((await d.work()).offers).toHaveLength(1);
+  });
+  it('expires accepted on-demand shops once at 20 minutes after acceptance',async()=>{
+    const o=await prepare(); nowMs+=300000;
+    await call(o.id,'accept'); nowMs+=1199999; await service.sweep();
+    expect((await one('SELECT status FROM shop_orders')).status).toBe('accepted');
+    nowMs++; expect((await call(o.id,'ready')).statusCode).toBe(409);
+    await Promise.all([service.sweep(),service.sweep()]);
+    expect((await one('SELECT count(*) FROM strikes')).count).toBe('1');
+    expect((await one('SELECT status FROM orders')).status).toBe('cancelled');
+    expect((await one('SELECT amount_paise FROM refunds')).amount_paise).toBe(String(o.amountPaise));
+  });
+  it('rolls back a broken dispatch and offers the next paid order',async()=>{
+    const first=await prepare('staff');
+    await call(first.id,'accept');
+    nowMs+=1000;
+    const other=await placeAndStart();
+    await webhook(captured(other,{eventId:'other',gatewayPaymentId:'other'}));
+    const shop=(await db.pool.query('SELECT id FROM shop_orders WHERE order_id=$1',[other.orderId])).rows[0];
+    await call(shop.id,'accept');
+    await db.pool.query(`CREATE FUNCTION test_block_first() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.order_id=(SELECT id FROM orders ORDER BY placed_at LIMIT 1) THEN
+        RAISE EXCEPTION 'simulated dispatch failure'; END IF; RETURN NEW; END; $$;
+      CREATE TRIGGER test_broken BEFORE INSERT ON deliveries FOR EACH ROW EXECUTE FUNCTION test_block_first()`);
+    const d=await courier(1);
+    await tick();
+    expect((await one('SELECT order_id FROM deliveries')).order_id).toBe(other.orderId);
+    expect((await one('SELECT count(*) FROM trips')).count).toBe('1');
+    expect((await d.work()).offers).toHaveLength(1);
+  });
+  it('keeps mixed basket fees and perishables out of the expired retry refund',async()=>{
+    second=(await one("INSERT INTO products(shop_id,category_id,name,price_paise) SELECT shop_id,category_id,'Produce',10000 FROM products RETURNING id")).id;
+    await db.pool.query('UPDATE inventory SET quantity_available=10');
+    const {o,d,trip,collect}=await assigned();
+    await db.pool.query('UPDATE order_items SET perishable=true WHERE product_id=$1',[second]);
+    await call(o.id,'ready');await collect();
+    const id=await absent(d,trip.id);
+    const res=await request('/seller/attempts/'+id+'/return','POST');
+    expect(res.statusCode,res.body).toBe(200);
+    nowMs+=1800000;
+    await recoverReturns(db.pool,()=>nowMs);
+    expect((await one('SELECT amount_paise FROM refunds')).amount_paise).toBe('60000');
+    expect((await db.pool.query('SELECT quantity_available FROM inventory WHERE product_id=$1',[second])).rows[0].quantity_available).toBe(9);
+  });
+  async function reviewer(){
+    const actor=(await one("INSERT INTO users(phone) SELECT '+91800000'||lpad(count(*)::text,4,'0') FROM users RETURNING id")).id;
+    return {authorization:'Bearer '+await adminSession(db.pool,PEPPER,actor,nowMs)};
+  }
+  it('retries a confirmed failure once without duplicating the liability',async()=>{
+    const o=await prepare();gateway.refundOutcome='failed';
+    await call(o.id,'reject');
+    const id=(await one("SELECT id FROM refunds WHERE status='failed'")).id;
+    const headers=await reviewer();
+    const retry=()=>request('/admin/refunds/'+id+'/retry','POST',{reason:'Provider failure verified'},headers);
+    gateway.refundOutcome='completed';
+    const results=await Promise.all([retry(),retry()]);
+    expect(results.map(r=>r.statusCode).sort()).toEqual([200,409]);
+    await refunds.processRefunds();
+    expect((await one("SELECT count(*) FROM refunds WHERE status='completed'")).count).toBe('1');
+    expect(gateway.refunds.size).toBe(2);
+    expect((await retry()).statusCode).toBe(409);
+  });
+  async function absent(d:Awaited<ReturnType<typeof courier>>,trip:string){
+    const start=nowMs;
+    const act=(name:string)=>d.post('trips/'+trip+'/'+name);
+    expect((await act('arrive')).statusCode).toBe(200);
+    nowMs+=600000;await d.locate();
+    expect((await act('unavailable')).statusCode).toBe(200);
+    const headers=await reviewer();
+    const attempts=await request('/admin/attempts','GET',undefined,headers);
+    const id=attempts.json()[0].id;
+    const stamp=(ms:number)=>new Date(start+ms).toISOString();
+    const close=()=>request('/admin/attempts/'+id+'/close','POST',{
+      reason:'Verified contact history',calls:[stamp(1000),stamp(60000)],noticeAt:stamp(2000)},headers);
+    const res=await close();expect(res.statusCode,res.body).toBe(200);
+    expect((await close()).statusCode).toBe(409);
+    expect((await d.work()).active).toBeNull();
+    return id;
+  }
+  it('does not reattempt or refund perishable-only goods',async()=>{
+    const {o,d,trip,collect}=await assigned();
+    await db.pool.query('UPDATE order_items SET perishable=true');
+    await call(o.id,'ready');await collect();
+    const id=await absent(d,trip.id);
+    expect((await request('/orders/'+o.orderId+'/reattempt','POST')).statusCode).toBe(409);
+    expect((await request('/admin/attempts/'+id+'/dispose','POST',{reason:'Verified disposal'},await reviewer())).statusCode).toBe(200);
+    await recoverReturns(db.pool,()=>nowMs);
+    expect(await one('SELECT id FROM refunds')).toBeUndefined();
+    expect((await one('SELECT count(*) FROM driver_earnings')).count).toBe('1');
+  });
+  it('requires paid retry and return, then refunds items only after second failure',async()=>{
+    const {o,d,trip,collect}=await assigned();
+    await call(o.id,'ready');await collect();
+    const id=await absent(d,trip.id);
+    const retry=()=>request('/orders/'+o.orderId+'/reattempt','POST');
+    const pay=await retry();expect(pay.statusCode,pay.body).toBe(200);
+    const event=captured(pay.json(),{eventId:'evt-retry',gatewayPaymentId:'pay-retry'});
+    expect((await webhook(event)).json().result).toBe('confirmed');
+    expect((await webhook(event)).json().result).toBe('duplicate');
+    await recoverReturns(db.pool,()=>nowMs);
+    expect((await one('SELECT status FROM deliveries')).status).toBe('failed');
+    const returned=(key:string)=>request('/seller/attempts/'+key+'/return','POST');
+    expect((await returned(id)).statusCode).toBe(200);
+    await recoverReturns(db.pool,()=>nowMs);await tick();
+    const f=(await d.work()).offers[0];
+    expect((await d.post('offers/'+f.id+'/accept')).statusCode).toBe(200);
+    const secondTrip=(await d.work()).active;
+    expect((await d.post('stops/'+secondTrip.stops[0].id+'/pickup')).statusCode).toBe(200);
+    const secondId=await absent(d,secondTrip.id);
+    expect((await retry()).statusCode).toBe(409);
+    await returned(secondId);await recoverReturns(db.pool,()=>nowMs);
+    expect((await one('SELECT count(*) FROM driver_earnings')).count).toBe('2');
+    expect((await one('SELECT amount_paise FROM refunds')).amount_paise).toBe('60000');
+    expect((await one('SELECT quantity_available FROM inventory')).quantity_available).toBe(10);
+    await refunds.processRefunds();
+    expect((await one('SELECT status FROM refunds')).status).toBe('completed');
+    expect((await one('SELECT payment_status FROM orders')).payment_status).toBe('partially_refunded');
+  });
   it('permits early assignment but requires seller readiness before pickup', async()=>{
     const o=await prepare();
+    await call(o.id,'accept');
     const d=await courier(1);
     await tick();
     const offer=(await d.work()).offers[0];
     expect((await d.post('offers/'+offer.id+'/accept')).statusCode).toBe(200);
     const stop=(await d.work()).active.stops[0];
     expect((await d.post('stops/'+stop.id+'/pickup')).statusCode).toBe(409);
-    expect((await call(o.id,'reject')).statusCode).toBe(200);
+    expect((await call(o.id,'cancel')).statusCode).toBe(200);
     expect((await d.work()).active).toBeNull();
     expect((await one('SELECT status FROM deliveries')).status).toBe('cancelled');
   });
@@ -690,11 +833,12 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await one('SELECT status FROM deliveries')).status).toBe('on_the_way');
     expect((await call(o.id, 'cancel')).statusCode).toBe(409);
   });
-  it('offers the nearest three at paid placement, opens to all at 2 minutes and escalates at 4', async () => {
+  it('offers the nearest three after acceptance, opens to all at 2 minutes and escalates at 4', async () => {
     const o = await prepare();
     const drivers = await Promise.all(
       [0, 0.001, 0.002, 0.003, 0.03].map((offset, i) => courier(i, offset)),
     );
+    await call(o.id,'accept');
     const placed=nowMs;
     nowMs+=2000;
     await Promise.all([tick(), tick()]);
@@ -745,7 +889,7 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await drivers[4]!.work()).offers).toHaveLength(0);
   });
   it('allows one audited admin assignment only after escalation and rechecks eligibility', async () => {
-    await prepare();
+    await call((await prepare()).id,'accept');
     const d = await courier(1);
     await tick();
     const id = (await one('SELECT id FROM trips')).id;
@@ -835,7 +979,16 @@ describe('seller order lifecycle (real Postgres)', () => {
     ).rows[0].id;
     await db.pool.query('UPDATE inventory SET quantity_available=10');
     const o = await prepare();
+    await db.pool.query("INSERT INTO shop_members(shop_id,user_id,member_role) SELECT $1,id,'staff' FROM users WHERE phone='+919876511111'",[s.id]);
+    const remaining=(await db.pool.query('SELECT id FROM shop_orders WHERE shop_id=$1',[s.id])).rows[0].id;
+    expect((await call(remaining,'accept')).statusCode).toBe(200);
+    nowMs+=300000;
+    await tick();
+    expect(await one('SELECT id FROM trips')).toBeUndefined();
     expect((await call(o.id, 'reject')).statusCode).toBe(200);
+    const driver=await courier(1);
+    await tick();
+    expect(Date.parse((await driver.work()).offers[0].expiresAt)).toBe(nowMs+120000);
     expect((await one('SELECT amount_paise FROM refunds')).amount_paise).toBe('60000');
     expect((await one('SELECT status FROM payments')).status).toBe('captured');
     expect((await one('SELECT payment_status FROM orders')).payment_status).toBe(

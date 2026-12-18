@@ -1,3 +1,6 @@
+import {adminGuard} from '../middleware/admin.js';
+import {auditedChange} from './admin-reviews.js';
+import {closeAttempt,confirmGoods,evidence} from '../services/recovery.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -23,6 +26,45 @@ export function registerPaymentRoutes(
     ['customer'],
     deps.nowFn,
   );
+
+  const {pool,authTokenPepper,nowFn}=deps;
+  const ops={preHandler:adminGuard(pool,authTokenPepper,nowFn,['operations'],true)};
+  const reason=z.object({reason:z.string().trim().min(5).max(500)}).strict();
+  app.get('/admin/attempts',{preHandler:adminGuard(pool,authTokenPepper,nowFn,['operations'])},async()=>
+    (await pool.query(`SELECT a.id,d.order_id,a.reported_at,a.status,a.retry_until,a.retry_paid_at,
+      (SELECT count(*)::int FROM delivery_returns WHERE attempt_id=a.id AND state='pending') AS pending
+      FROM delivery_attempts a JOIN deliveries d ON d.id=a.delivery_id
+      WHERE a.reported_at IS NOT NULL AND a.resolved_at IS NULL AND a.status IN ('in_progress','failed_customer_unavailable')
+      ORDER BY a.reported_at`)).rows);
+  app.get('/seller/returns',{preHandler:requireCustomer},async req=>
+    (await pool.query(`SELECT r.attempt_id,i.shop_order_id,i.name_snapshot,i.qty,i.perishable FROM delivery_returns r
+      JOIN order_items i ON i.id=r.item_id JOIN shop_orders s ON s.id=i.shop_order_id
+      JOIN shop_members m ON m.shop_id=s.shop_id AND m.is_active AND m.user_id=$1
+      WHERE r.state='pending'`,[req.auth!.userId])).rows);
+  app.post('/admin/refunds/:id/retry',{preHandler:adminGuard(pool,authTokenPepper,nowFn,['finance'],true)},async req=>{
+    const {id}=paramsSchema.parse(req.params);
+    await auditedChange(pool,req.auth!.userId,'refund',id,'admin.refund.retry',
+      c=>deps.refunds.retry(c,id,reason.parse(req.body).reason));
+    return {ok:true};
+  });
+  app.post('/admin/attempts/:id/close',ops,async req=>{
+    const {id}=paramsSchema.parse(req.params);
+    await auditedChange(pool,req.auth!.userId,'delivery_attempt',id,'admin.unavailable.close',
+      c=>closeAttempt(c,id,evidence.parse(req.body),new Date(nowFn())));
+    return {ok:true};
+  });
+  for(const dispose of [true,false]){
+    app.post(dispose?'/admin/attempts/:id/dispose':'/seller/attempts/:id/return',
+      dispose?ops:{preHandler:requireCustomer},async req=>{
+        const {id}=paramsSchema.parse(req.params);
+        const actor=req.auth!.userId;
+        await auditedChange(pool,actor,'delivery_attempt',id,dispose?'admin.disposal':'seller.return',
+          async c=>({...await confirmGoods(c,id,actor,dispose,new Date(nowFn())),...(dispose?reason.parse(req.body):{})}));
+        return {ok:true};
+      });
+  }
+  app.post('/orders/:id/reattempt',{preHandler:requireCustomer},async req=>
+    deps.service.startReattempt(req.auth!.userId,paramsSchema.parse(req.params).id));
 
   app.post('/orders/:id/pay', { preHandler: [requireCustomer] }, async (request) => {
     const { id } = paramsSchema.parse(request.params);
