@@ -11,7 +11,7 @@ import { quoteBodySchema } from '../src/routes/quotes.js';
 import { keySchema, orderBodySchema } from '../src/routes/orders.js';
 import * as admin from '../src/routes/admin-auth.js';
 import { page, issue, reason } from '../src/routes/admin-reviews.js';
-import { change, editable } from '../src/routes/admin-reporting.js';
+import { change, editable, deliveryRule, ruleChange, capacityChange, fleetType } from '../src/routes/admin-reporting.js';
 
 const str = z.string(),
   n = z.number().int(),
@@ -242,6 +242,12 @@ route(
   'Calculate the checkout price',
   device,
   obj({
+    additionalTripFeePaise: n.nullable(),
+    load: obj({
+      totalGrams: n, vehicles: list(str), trips: n.nullable(), checkoutAllowed: bool,
+      status: z.enum(['single_trip','multiple_trips','manual_review']),
+      lines: list(obj({ productId: id, qty: n, grams: n, estimated: bool, deliveryClass: str, handling: nullable })),
+    }),
     quoteId: id,
     expiresAt: time,
     mode,
@@ -257,8 +263,15 @@ route(
   }),
   {
     body: quoteBodySchema,
+    note: 'Only checkoutAllowed quotes can be placed. Multi-trip estimates include an extra base fee per additional trip. Manual review has no final freight price. Vehicles indicate weight eligibility only.',
     errors: [422],
     output: {
+      additionalTripFeePaise: 0,
+      load: {totalGrams: 500, vehicles: ['bike','cycle','scooty','tum_tum'], trips: 1,
+        checkoutAllowed: true, status: 'single_trip', lines: [{
+          productId: '11111111-1111-4111-8111-111111111111', qty: 1, grams: 500,
+          estimated: true, deliveryClass: 'standard', handling: null,
+        }]},
       quoteId: '11111111-1111-4111-8111-111111111111',
       expiresAt: '2026-12-16T10:10:00Z',
       mode: 'on_demand',
@@ -404,6 +417,8 @@ route(
     categories: list(
       obj({
         ...category,
+        deliveryClass: str,
+        defaultWeightG: n.nullable(),
         parentId: id.nullable(),
         slug: str,
         commissionBp: n,
@@ -419,6 +434,7 @@ const inventory = obj({
   productId: id,
   categoryId: id,
   categoryName: str,
+  packedWeightG: n.nullable(), handling: nullable, deliveryClass: str,
   name: str,
   description: nullable,
   imageUrl: nullable,
@@ -809,6 +825,14 @@ route(
     note: 'Approval must wait until the explanation deadline.',
   },
 );
+route('get /admin/delivery-rules', 'Read category and vehicle load rules', root, obj({
+  categories: list(obj({ id, name: str, deliveryClass: str, defaultWeightG: n.nullable() })),
+  vehicles: list(obj({ vehicleType: fleetType, maxLoadG: n })),
+}));
+route('patch /admin/delivery-rules/categories/{id}', 'Change category weight rules', fresh,
+  obj({ id, previous: deliveryRule, value: deliveryRule, reason: str }), { body: ruleChange, errors: [409] });
+route('patch /admin/delivery-rules/vehicles/{vehicleType}', 'Change vehicle capacity in grams', fresh,
+  obj({ id: fleetType, previous: n, value: n, reason: str }), { body: capacityChange, errors: [409] });
 route(
   'get /admin/settings',
   'Read operating settings and editable keys',

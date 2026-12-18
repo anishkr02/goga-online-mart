@@ -343,6 +343,7 @@ export class CatalogueService {
         shopsWithHotFood.add(product.shop.shopId);
       }
       if (reason === null) itemsTotalPaise += product.pricePaise * item.qty;
+      if (!Number.isSafeInteger(itemsTotalPaise)) throw new HttpError(422, 'Basket exceeds numeric range');
       return {
         productId: item.productId,
         qty: item.qty,

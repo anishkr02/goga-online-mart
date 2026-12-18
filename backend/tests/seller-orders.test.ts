@@ -481,7 +481,7 @@ describe('seller order lifecycle (real Postgres)', () => {
  expect((await d.post('trips/'+trip.id+'/deliver',{code})).statusCode).toBe(200);
  expect((await one("select count(*) from driver_earnings")).count).toBe('1');
  });
-  it('requires capacity for both shops and proceeds if the remaining seller cancels after pickup', async () => {
+  it('checks combined weight across two shops as one order and proceeds if the remaining seller cancels after pickup', async () => {
     const s =
       await one(`INSERT INTO shops(seller_user_id,name,address_text,lat,lng,is_open,onboarding_status)
  SELECT seller_user_id,'Second','Test',lat,lng,true,'approved' FROM shops RETURNING id`);
@@ -504,13 +504,13 @@ describe('seller order lifecycle (real Postgres)', () => {
     await call(o.id, 'ready');
     await call(other, 'accept');
     const d = await courier(1);
-    await db.pool.query('UPDATE driver_profiles SET bag_capacity_units=1');
+    await db.pool.query("UPDATE vehicle_config SET max_load_g=1 WHERE vehicle_type='bike'");
     await tick();
     expect((await d.work()).offers).toHaveLength(0);
-    await db.pool.query('UPDATE driver_profiles SET bag_capacity_units=2');
+    await db.pool.query("UPDATE vehicle_config SET max_load_g=15000 WHERE vehicle_type='bike'");
     await tick();
     const f = (await d.work()).offers[0];
-    expect(f.bags).toBe(2);
+    expect(f.bags).toBe(1);
     await d.post('offers/' + f.id + '/accept');
     const stop = (await d.work()).active.stops.find((s: { ready: boolean }) => s.ready);
     expect((await d.post('stops/' + stop.id + '/pickup')).statusCode).toBe(200);
@@ -1337,6 +1337,45 @@ describe('seller order lifecycle (real Postgres)', () => {
       expect((await readAdmin(path)).statusCode).toBe(403);
     }
   });
+  it('audits category and vehicle limits and rejects stale rule changes', async () => {
+    await prepare();
+    await rootLogin();
+    const url = '/admin/delivery-rules';
+    const rules = (await readAdmin(url)).json();
+    const category = rules.categories.find((c: {name: string}) => c.name.startsWith('Books'));
+    const edit = (path: string, expected: unknown, value: unknown) => app.inject({
+      method: 'PATCH', url: url + path, headers: auth(),
+      payload: {expected, value, reason:'Pilot load check'},
+    });
+    const old = {deliveryClass:'standard', defaultWeightG:500};
+    const next = {deliveryClass:'special', defaultWeightG:null};
+    const path = '/categories/' + category.id;
+    expect((await edit(path,old,next)).statusCode).toBe(200);
+    expect((await edit(path,old,next)).statusCode).toBe(409);
+    expect((await edit('/vehicles/bike',15000,12000)).statusCode).toBe(200);
+    expect((await one("SELECT count(*) FROM audit_logs WHERE action LIKE 'admin.%_changed' AND entity_type IN ('category','vehicle')")).count).toBe('2');
+    nowMs += 300000;
+    expect((await edit('/vehicles/bike',12000,15000)).statusCode).toBe(403);
+  });
+
+  it('holds old orders until a missing weight is supplied and rechecks capacity at acceptance', async () => {
+    const o = await prepare();
+    await db.pool.query('UPDATE orders SET load_snapshot=NULL');
+    await db.pool.query("UPDATE categories SET delivery_class='weight_based',default_weight_g=NULL WHERE slug='pharmacy'");
+    await call(o.id,'accept');
+    await call(o.id,'ready');
+    const d = await courier(1);
+    await tick();
+    expect((await d.work()).offers).toHaveLength(0);
+    await db.pool.query('UPDATE products SET packed_weight_g=7500');
+    await tick();
+    const f = (await d.work()).offers[0];
+    expect(f.bags).toBe(1);
+    await db.pool.query("UPDATE vehicle_config SET max_load_g=14999 WHERE vehicle_type='bike'");
+    expect((await d.post('offers/'+f.id+'/accept')).statusCode).toBe(409);
+    expect((await one('SELECT load_snapshot FROM orders')).load_snapshot.totalGrams).toBe(15000);
+  });
+
   it('requires fresh verification, safe bounds and a matching prior setting', async () => {
     await prepare();
     await rootLogin();

@@ -2,7 +2,17 @@ import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
 import { commissionPaise } from '../pricing/fees.js';
 
+function validateLoad(fields: ProductFields, deliveryClass: string) {
+  if (!fields.isActive) return;
+  if ((deliveryClass !== 'standard' || fields.handling) && !fields.packedWeightG)
+    throw new HttpError(400, 'Packed weight in grams is required before publishing');
+  if (deliveryClass === 'special' && !fields.handling)
+    throw new HttpError(400, 'Specify the handling requirement before publishing');
+}
+
 export interface ProductFields {
+  packedWeightG: number | null;
+  handling: string | null;
   name: string;
   description: string | null;
   imageUrl: string | null;
@@ -26,6 +36,9 @@ export interface NewProduct extends Partial<ProductFields> {
 export type ProductChanges = Partial<ProductFields>;
 
 interface ProductRow {
+  packed_weight_g: number | null;
+  handling: string | null;
+  delivery_class: string;
   id: string;
   category_id: string;
   category_name: string;
@@ -48,7 +61,7 @@ interface ProductRow {
   low_stock_threshold: number;
 }
 
-const SELECT = `SELECT p."id", p."category_id", c."name" AS "category_name", c."commission_bp",
+const SELECT = `SELECT p."packed_weight_g", p."handling", c."delivery_class", p."id", p."category_id", c."name" AS "category_name", c."commission_bp",
     c."commission_zero_at_mrp", p."name", p."description", p."image_url", p."sku", p."unit_label",
     p."price_paise", p."mrp_paise", p."is_hot_food", p."is_active", p."is_available",
     p."track_stock", p."created_at", i."quantity_available", i."quantity_reserved",
@@ -89,6 +102,9 @@ function toProduct(row: ProductRow) {
     productId: row.id,
     categoryId: row.category_id,
     categoryName: row.category_name,
+    packedWeightG: row.packed_weight_g,
+    handling: row.handling,
+    deliveryClass: row.handling ? 'special' : row.delivery_class,
     name: row.name,
     description: row.description,
     imageUrl: row.image_url,
@@ -181,6 +197,8 @@ export class ProductService {
     const res = await this.pool.query<{
       id: string;
       parent_id: string | null;
+      delivery_class: string;
+      default_weight_g: number | null;
       name: string;
       slug: string;
       commission_bp: number;
@@ -188,12 +206,14 @@ export class ProductService {
       is_hot_food: boolean;
     }>(
       `SELECT "id", "parent_id", "name", "slug", "commission_bp", "commission_zero_at_mrp",
-              "is_hot_food" FROM "categories" ORDER BY "name"`,
+              "is_hot_food", delivery_class, default_weight_g FROM "categories" ORDER BY "name"`,
     );
     return {
       categories: res.rows.map((r) => ({
         categoryId: r.id,
         parentId: r.parent_id,
+        deliveryClass: r.delivery_class,
+        defaultWeightG: r.default_weight_g,
         name: r.name,
         slug: r.slug,
         commissionBp: r.commission_bp,
@@ -236,6 +256,8 @@ export class ProductService {
   async create(userId: string, input: NewProduct) {
     const fields: ProductFields = {
       name: input.name,
+      packedWeightG: input.packedWeightG ?? null,
+      handling: input.handling ?? null,
       description: input.description ?? null,
       imageUrl: input.imageUrl ?? null,
       sku: input.sku ?? null,
@@ -251,15 +273,16 @@ export class ProductService {
     try {
       return await this.transaction(async (client) => {
         const shopId = await this.shopFor(client, userId, true);
-        const cat = await client.query('SELECT 1 FROM "categories" WHERE "id" = $1', [
+        const cat = await client.query('SELECT delivery_class FROM "categories" WHERE "id" = $1 FOR SHARE', [
           input.categoryId,
         ]);
         if (cat.rowCount !== 1) throw new HttpError(400, 'Unknown category');
+        validateLoad(fields, cat.rows[0].delivery_class);
         const ins = await client.query<{ id: string }>(
           `INSERT INTO "products"
              ("shop_id", "category_id", "name", "description", "image_url", "sku", "unit_label",
-              "price_paise", "mrp_paise", "is_hot_food", "is_active", "is_available", "track_stock")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING "id"`,
+              "price_paise", "mrp_paise", "is_hot_food", "is_active", "is_available", "track_stock", packed_weight_g, handling)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING "id"`,
           [
             shopId,
             input.categoryId,
@@ -273,7 +296,7 @@ export class ProductService {
             fields.isHotFood,
             fields.isActive,
             fields.isAvailable,
-            fields.trackStock,
+            fields.trackStock, fields.packedWeightG, fields.handling,
           ],
         );
         const productId = ins.rows[0]!.id;
@@ -299,10 +322,14 @@ export class ProductService {
           [productId, shopId],
         );
         if (locked.rowCount !== 1) throw new HttpError(404, 'Product not found');
-        const before = toProduct(await this.getOne(client, shopId, productId));
+        const current = await this.getOne(client, shopId, productId);
+        const before = toProduct(current);
+        const rule = await client.query('SELECT delivery_class FROM categories WHERE id=$1 FOR SHARE', [current.category_id]);
 
         const next: ProductFields = {
           name: changes.name ?? before.name,
+          packedWeightG: changes.packedWeightG === undefined ? before.packedWeightG : changes.packedWeightG,
+          handling: changes.handling === undefined ? before.handling : changes.handling,
           description: changes.description === undefined ? before.description : changes.description,
           imageUrl: changes.imageUrl === undefined ? before.imageUrl : changes.imageUrl,
           sku: changes.sku === undefined ? before.sku : changes.sku,
@@ -314,12 +341,13 @@ export class ProductService {
           isAvailable: changes.isAvailable ?? before.isAvailable,
           trackStock: changes.trackStock ?? before.trackStock,
         };
+        validateLoad(next, rule.rows[0].delivery_class);
         checkPrice(next.pricePaise, next.mrpPaise);
 
         await client.query(
           `UPDATE "products" SET "name"=$3, "description"=$4, "image_url"=$5, "sku"=$6,
              "unit_label"=$7, "price_paise"=$8, "mrp_paise"=$9, "is_hot_food"=$10,
-             "is_active"=$11, "is_available"=$12, "track_stock"=$13
+             "is_active"=$11, "is_available"=$12, "track_stock"=$13, packed_weight_g=$14, handling=$15
            WHERE "id" = $1 AND "shop_id" = $2`,
           [
             productId,
@@ -334,7 +362,7 @@ export class ProductService {
             next.isHotFood,
             next.isActive,
             next.isAvailable,
-            next.trackStock,
+            next.trackStock, next.packedWeightG, next.handling,
           ],
         );
 

@@ -6,12 +6,12 @@ const pickup = { ...p, shop: 'one', ready: true };
 function fixture(): PairScenario {
   const order = {
     id: 'A', mode: 'window', zone: 'z', payment: 'paid', status: 'placed',
-    assigned: false, hotFood: false, start: 0, end: 7200000, units: 1 as const,
+    assigned: false, hotFood: false, start: 0, end: 7200000, totalGrams: 7500, handling: null,
     pickups: [{ ...pickup }], drop: p,
   };
   return {
     now: 0, driver: p, orders: [order, { ...order, id: 'B', pickups: [{ ...pickup, shop: 'two' }] }],
-    config: { maxOrders: 6, capacity: 3, occupied: 1, speedKmh: 25, maxMeters: null,
+    config: { maxOrders: 6, capacity: 3, occupied: 1, maxLoadG: 15000, occupiedG: 0, speedKmh: 25, maxMeters: null,
       distanceFactor: 1.3, bagMinutes: 45, detourMinutes: 10, serviceSeconds: 60 },
   };
 }
@@ -36,8 +36,9 @@ it('merges shared shops and reserves one unit per ordinary order', async () => {
 it('reports all eligibility failures together', async () => {
   const s = fixture();
   Object.assign(s.orders[1], { mode: 'on_demand', zone: null, payment: 'pending', hotFood: true,
-    assigned: true, status: 'cancelled', units: 2, pickups: [], start: 7200000, end: 8000000 });
+    assigned: true, status: 'cancelled', pickups: [], start: 7200000, end: 8000000 });
   s.config.maxOrders = 1;
+  s.config.capacity = 1;
   expect((await evaluatePair(s)).reasons).toEqual([
     'already_dispatched', 'capacity', 'hot_food', 'no_overlap', 'not_active', 'not_ready',
     'not_scheduled', 'order_limit', 'outside_dispatch_window', 'unpaid', 'zone',
@@ -79,6 +80,14 @@ it('counts slot waiting in the 45-minute bag limit', async () => {
   expect(await evaluatePair(s)).toMatchObject({ compatible: true, route: { bagSeconds: 2700 } });
   s.config.serviceSeconds++;
   expect((await evaluatePair(s)).reasons).toContain('time_in_bag');
+});
+
+it('rejects overweight and special loads even if the route fits', async () => {
+  const s = fixture();
+  expect((await evaluatePair(s)).compatible).toBe(true);
+  s.config.occupiedG = 1;
+  s.orders[1].handling = 'oversized';
+  expect((await evaluatePair(s)).reasons).toEqual(['special_handling','weight_limit']);
 });
 
 it('excludes oversized searches and invalid input', async () => {

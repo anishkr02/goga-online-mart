@@ -1008,6 +1008,54 @@ head?: never;
 patch?: never;
 trace?: never;
 };
+"/admin/delivery-rules": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminDeliveryRules"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/delivery-rules/categories/{id}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch: operations["patchAdminDeliveryRulesCategoriesById"];
+trace?: never;
+};
+"/admin/delivery-rules/vehicles/{vehicleType}": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch: operations["patchAdminDeliveryRulesVehiclesByVehicleType"];
+trace?: never;
+};
 "/admin/settings": {
 parameters: {
 query?: never;
@@ -2936,6 +2984,22 @@ headers: {
 };
 content: {
 "application/json": {
+additionalTripFeePaise: number | null;
+load: {
+totalGrams: number;
+vehicles: string[];
+trips: number | null;
+checkoutAllowed: boolean;
+status: "single_trip" | "multiple_trips" | "manual_review";
+lines: {
+productId: string;
+qty: number;
+grams: number;
+estimated: boolean;
+deliveryClass: string;
+handling: string | null;
+}[];
+};
 quoteId: string;
 expiresAt: string;
 mode: "on_demand" | "window";
@@ -3300,6 +3364,8 @@ content: {
 categories: {
 categoryId: string;
 name: string;
+deliveryClass: string;
+defaultWeightG: number | null;
 parentId: string | null;
 slug: string;
 commissionBp: number;
@@ -3346,6 +3412,9 @@ sellerReceivesPaise: number;
 productId: string;
 categoryId: string;
 categoryName: string;
+packedWeightG: number | null;
+handling: string | null;
+deliveryClass: string;
 name: string;
 description: string | null;
 imageUrl: string | null;
@@ -3386,6 +3455,8 @@ requestBody: {
 content: {
 "application/json": {
 categoryId: string;
+packedWeightG?: number;
+handling?: "oversized" | "fragile" | "long_load" | "goods_vehicle";
 name: string;
 pricePaise: number;
 mrpPaise?: number;
@@ -3416,6 +3487,9 @@ sellerReceivesPaise: number;
 productId: string;
 categoryId: string;
 categoryName: string;
+packedWeightG: number | null;
+handling: string | null;
+deliveryClass: string;
 name: string;
 description: string | null;
 imageUrl: string | null;
@@ -3510,6 +3584,9 @@ sellerReceivesPaise: number;
 productId: string;
 categoryId: string;
 categoryName: string;
+packedWeightG: number | null;
+handling: string | null;
+deliveryClass: string;
 name: string;
 description: string | null;
 imageUrl: string | null;
@@ -3553,6 +3630,8 @@ content: {
 name?: string;
 pricePaise?: number;
 mrpPaise?: number | null;
+packedWeightG?: number | null;
+handling?: ("oversized" | "fragile" | "long_load" | "goods_vehicle") | null;
 description?: string | null;
 imageUrl?: string | null;
 sku?: string | null;
@@ -3579,6 +3658,9 @@ sellerReceivesPaise: number;
 productId: string;
 categoryId: string;
 categoryName: string;
+packedWeightG: number | null;
+handling: string | null;
+deliveryClass: string;
 name: string;
 description: string | null;
 imageUrl: string | null;
@@ -3641,6 +3723,9 @@ sellerReceivesPaise: number;
 productId: string;
 categoryId: string;
 categoryName: string;
+packedWeightG: number | null;
+handling: string | null;
+deliveryClass: string;
 name: string;
 description: string | null;
 imageUrl: string | null;
@@ -4815,6 +4900,158 @@ content: {
 "application/json": {
 id: string;
 status: "approved" | "waived";
+reason: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminDeliveryRules: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+categories: {
+id: string;
+name: string;
+deliveryClass: string;
+defaultWeightG: number | null;
+}[];
+vehicles: {
+vehicleType: "bike" | "cycle" | "scooty" | "tum_tum";
+maxLoadG: number;
+}[];
+};
+};
+};
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+patchAdminDeliveryRulesCategoriesById: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+expected: {
+deliveryClass: "standard";
+defaultWeightG: number;
+} | {
+deliveryClass: "weight_based";
+defaultWeightG: null;
+} | {
+deliveryClass: "special";
+defaultWeightG: null;
+};
+value: {
+deliveryClass: "standard";
+defaultWeightG: number;
+} | {
+deliveryClass: "weight_based";
+defaultWeightG: null;
+} | {
+deliveryClass: "special";
+defaultWeightG: null;
+};
+reason: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+previous: {
+deliveryClass: "standard";
+defaultWeightG: number;
+} | {
+deliveryClass: "weight_based";
+defaultWeightG: null;
+} | {
+deliveryClass: "special";
+defaultWeightG: null;
+};
+value: {
+deliveryClass: "standard";
+defaultWeightG: number;
+} | {
+deliveryClass: "weight_based";
+defaultWeightG: null;
+} | {
+deliveryClass: "special";
+defaultWeightG: null;
+};
+reason: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+patchAdminDeliveryRulesVehiclesByVehicleType: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+vehicleType: "bike" | "cycle" | "scooty" | "tum_tum";
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+expected: number;
+value: number;
+reason: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: "bike" | "cycle" | "scooty" | "tum_tum";
+previous: number;
+value: number;
 reason: string;
 };
 };

@@ -342,6 +342,21 @@ export const routes = [
   ],
   [
     "GET",
+    "/admin/delivery-rules",
+    "AdminBearer"
+  ],
+  [
+    "PATCH",
+    "/admin/delivery-rules/categories/{id}",
+    "AdminBearer"
+  ],
+  [
+    "PATCH",
+    "/admin/delivery-rules/vehicles/{vehicleType}",
+    "AdminBearer"
+  ],
+  [
+    "GET",
     "/admin/settings",
     "AdminBearer"
   ],

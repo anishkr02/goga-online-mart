@@ -7,7 +7,7 @@ const time = z.number().int().min(0).max(8e15);
 const order = z.object({
   id, zone: id.nullable(), mode: z.string(), status: z.string(), payment: z.string(),
   hotFood: z.boolean(), assigned: z.boolean(), start: time, end: time,
-  units: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  totalGrams: z.number().int().positive().safe(), handling: id.nullable(),
   pickups: z.array(point.extend({ shop: id, ready: z.boolean() })),
   drop: point,
 });
@@ -16,6 +16,7 @@ const config = z.object({
   maxOrders: positive, bagMinutes: positive, detourMinutes: z.number().int().nonnegative(),
   distanceFactor: z.number().finite().min(1), speedKmh: z.number().finite().positive(),
   maxMeters: positive.nullable(), capacity: positive, occupied: z.number().int().nonnegative(),
+  maxLoadG: positive, occupiedG: z.number().int().nonnegative().safe(),
   serviceSeconds: z.number().int().min(0).max(3600),
 });
 const scenario = z.object({
@@ -121,12 +122,15 @@ export async function evaluatePair(raw: PairScenario) {
   const input = scenario.parse(raw);
   const { now, config: c, orders } = input;
   const [a, b] = orders;
-  const required = a.units + b.units;
-  const capacity = { required, available: c.capacity - c.occupied, total: c.capacity };
+  const required = orders.length;
+  const capacity = { required, available: c.capacity - c.occupied, total: c.capacity,
+    requiredG: a.totalGrams + b.totalGrams, availableG: c.maxLoadG - c.occupiedG };
   const reasons = new Set<string>();
   if (a.id === b.id) reasons.add('duplicate_order');
   if (c.maxOrders < 2) reasons.add('order_limit');
   if (required > capacity.available) reasons.add('capacity');
+  if (capacity.requiredG > capacity.availableG) reasons.add('weight_limit');
+  if (a.handling || b.handling) reasons.add('special_handling');
   if (!a.zone || a.zone !== b.zone) reasons.add('zone');
   if (Math.max(a.start, b.start) >= Math.min(a.end, b.end)) reasons.add('no_overlap');
   for (const o of orders) {

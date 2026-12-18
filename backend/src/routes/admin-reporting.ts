@@ -5,6 +5,20 @@ import { adminGuard } from '../middleware/admin.js';
 import { HttpError } from '../errors.js';
 import { auditedChange, page } from './admin-reviews.js';
 
+const grams = z.number().int().positive().max(2147483647);
+export const deliveryRule = z.discriminatedUnion('deliveryClass', [
+  z.object({ deliveryClass: z.literal('standard'), defaultWeightG: grams }).strict(),
+  z.object({ deliveryClass: z.literal('weight_based'), defaultWeightG: z.null() }).strict(),
+  z.object({ deliveryClass: z.literal('special'), defaultWeightG: z.null() }).strict(),
+]);
+export const ruleChange = z.object({
+  expected: deliveryRule, value: deliveryRule, reason: z.string().trim().min(5).max(500),
+}).strict();
+export const fleetType = z.enum(['bike','cycle','scooty','tum_tum']);
+export const capacityChange = z.object({
+  expected: grams, value: grams, reason: z.string().trim().min(5).max(500),
+}).strict();
+
 const editable = z.enum(['orders.slot_max_days_ahead', 'windows.cutoff_minutes']);
 const change = z
   .object({
@@ -23,6 +37,33 @@ export function registerReporting(
   const root = { preHandler: adminGuard(pool, pepper, clock, []) };
   const sensitive = { preHandler: adminGuard(pool, pepper, clock, [], true) };
   const finance = { preHandler: adminGuard(pool, pepper, clock, ['finance']) };
+  app.get('/admin/delivery-rules', root, async () => ({
+    categories: (await pool.query(`SELECT id,name,delivery_class AS "deliveryClass",
+      default_weight_g AS "defaultWeightG" FROM categories ORDER BY name`)).rows,
+    vehicles: (await pool.query(`SELECT vehicle_type AS "vehicleType",max_load_g AS "maxLoadG"
+      FROM vehicle_config ORDER BY vehicle_type`)).rows,
+  }));
+  app.patch('/admin/delivery-rules/categories/:id', sensitive, async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { expected, value, reason } = ruleChange.parse(req.body);
+    return auditedChange(pool, req.auth!.userId, 'category', id, 'admin.delivery_rule_changed', async c => {
+      const result = await c.query(`UPDATE categories SET delivery_class=$2, default_weight_g=$3
+        WHERE id=$1 AND delivery_class=$4 AND default_weight_g IS NOT DISTINCT FROM $5`,
+        [id, value.deliveryClass, value.defaultWeightG, expected.deliveryClass, expected.defaultWeightG]);
+      if (!result.rowCount) throw new HttpError(409, 'Reload delivery rules before editing');
+      return { previous: expected, value, reason };
+    });
+  });
+  app.patch('/admin/delivery-rules/vehicles/:vehicleType', sensitive, async (req) => {
+    const { vehicleType } = z.object({ vehicleType: fleetType }).parse(req.params);
+    const { expected, value, reason } = capacityChange.parse(req.body);
+    return auditedChange(pool, req.auth!.userId, 'vehicle', vehicleType, 'admin.vehicle_load_changed', async c => {
+      const result = await c.query(`UPDATE vehicle_config SET max_load_g=$2
+        WHERE vehicle_type=$1 AND max_load_g=$3`, [vehicleType,value,expected]);
+      if (!result.rowCount) throw new HttpError(409, 'Reload vehicle limits before editing');
+      return { previous: expected, value, reason };
+    });
+  });
   app.get('/admin/settings', root, async () => {
     const keys = [
       ...editable.options,
