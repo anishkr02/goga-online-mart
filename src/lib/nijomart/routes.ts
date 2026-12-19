@@ -462,6 +462,11 @@ export const routes = [
   ],
   [
     "POST",
+    "/admin/attempts/{id}/confirm-returns",
+    "AdminBearer"
+  ],
+  [
+    "POST",
     "/seller/attempts/{id}/return",
     "DeviceBearer"
   ],
@@ -488,6 +493,11 @@ export const routes = [
   [
     "POST",
     "/driver/trips/{id}/unavailable",
+    "DeviceBearer"
+  ],
+  [
+    "POST",
+    "/driver/trips/{id}/refused",
     "DeviceBearer"
   ],
   [
