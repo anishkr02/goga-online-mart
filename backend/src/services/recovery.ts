@@ -70,12 +70,28 @@ export async function escalateReturns(pool:Pool,now:Date){
 }
 
 // Operations confirms an escalated return after checking with the seller. Audited by the caller.
-export async function adminConfirmReturned(c:PoolClient,id:string,actor:string,now:Date){
+export const returnConfirmation=z.object({
+  reason:z.string().trim().min(5).max(500),
+  shopOrderId:z.string().uuid().optional(),
+  itemIds:z.array(z.string().uuid()).min(1).max(100).optional()
+}).strict();
+
+export async function adminConfirmReturned(c:PoolClient,id:string,actor:string,now:Date,
+  selection:z.infer<typeof returnConfirmation>){
+  // Include previously confirmed rows so a stale request cannot switch shops.
+  const shops=await c.query(`SELECT DISTINCT i.shop_order_id FROM delivery_returns r
+    JOIN order_items i ON i.id=r.item_id WHERE r.attempt_id=$1`,[id]);
+  const shop=selection.shopOrderId?.toLowerCase() ??
+    (shops.rows.length===1 ? shops.rows[0].shop_order_id : undefined);
+  if(!shop) conflict('Select a shop order for this attempt');
+  const ids=selection.itemIds ?? null;
   const result=await c.query(`UPDATE delivery_returns r SET state='returned',confirmed_by=$2,confirmed_at=$3
     FROM order_items i WHERE r.attempt_id=$1 AND r.item_id=i.id AND r.state='pending'
-    AND r.escalated_at IS NOT NULL AND NOT i.perishable RETURNING r.item_id`,[id,actor,now]);
-  if(!result.rowCount)conflict('No escalated returns awaiting confirmation');
-  return {items:result.rows.map(r=>r.item_id)};
+    AND r.escalated_at IS NOT NULL AND NOT i.perishable AND i.shop_order_id=$4
+    AND ($5::uuid[] IS NULL OR r.item_id=ANY($5::uuid[])) RETURNING r.item_id`,[id,actor,now,shop,ids]);
+  // The audit transaction rolls back partial matches, including duplicate IDs.
+  if(!result.rowCount || (ids && ids.length!==result.rowCount)) conflict('Check selected escalated returns');
+  return {shopOrderId:shop,items:result.rows.map(r=>r.item_id)};
 }
 
 export async function recoverReturns(pool:Pool,clock=Date.now){
@@ -123,7 +139,7 @@ export async function recoverReturns(pool:Pool,clock=Date.now){
           INSERT INTO inventory_movements(product_id,movement_type,available_delta,reserved_delta,available_after,reserved_after,shop_order_id,note)
           SELECT product_id,'adjust',qty,0,quantity_available,quantity_reserved,shop_order_id,'Confirmed delivery return' FROM restocked`,[a.id]);
       }
-      await c.query("UPDATE orders SET status='cancelled',cancelled_at=$2,cancel_reason='Customer unavailable' WHERE id=$1",[a.order_id,now]);
+      await c.query("UPDATE orders SET status='cancelled',cancelled_at=$2,cancel_reason=$3 WHERE id=$1",[a.order_id,now,a.failure_kind==='refused'?'Customer refused delivery':'Customer unavailable']);
       await c.query("UPDATE shop_orders SET status='cancelled' WHERE order_id=$1 AND status='picked_up'",[a.order_id]);
     }
     await c.query('UPDATE delivery_attempts SET resolved_at=$2 WHERE id=$1',[a.id,now]);

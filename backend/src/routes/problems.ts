@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { HttpError } from '../errors.js';
 import { adminGuard } from '../middleware/admin.js';
 import { createRequireRole } from '../middleware/auth.js';
+import { transaction, verifyDriver } from '../services/dispatch.js';
 import { auditedChange, page } from './admin-reviews.js';
 
 const listed = ['vehicle_breakdown','accident_medical','wrong_shop_location','shop_closed',
@@ -32,6 +33,8 @@ export function registerProblems(app: FastifyInstance, pool: Pool, pepper: strin
       await c.query('BEGIN');
       const trip = await c.query(
         "SELECT id FROM trips WHERE id=$1 AND driver_id=$2 AND status IN ('assigned','in_progress') FOR SHARE", [id, driverId]);
+      // Match the release path's trip-before-driver lock order.
+      await verifyDriver(c, req.auth!, clock);
       if (!trip.rowCount) throw new HttpError(404, 'Active trip not found');
       const urgent = urgentCategories.has(body.category);
       let report;
@@ -55,11 +58,12 @@ export function registerProblems(app: FastifyInstance, pool: Pool, pepper: strin
       c.release();
     }
   });
-  app.get('/driver/trips/:id/problems', driver, async (req) => ({
-    reports: (await pool.query(
+  app.get('/driver/trips/:id/problems', driver, async (req) => transaction(pool, async c => {
+    await verifyDriver(c, req.auth!, clock);
+    return { reports: (await c.query(
       `SELECT id,category,note,urgent,status,created_at AS "createdAt",resolved_at AS "resolvedAt"
        FROM driver_problem_reports WHERE trip_id=$1 AND driver_id=$2 ORDER BY created_at DESC,id`,
-      [params.parse(req.params).id, req.auth!.userId])).rows
+      [params.parse(req.params).id, req.auth!.userId])).rows };
   }));
   app.get('/admin/problem-reports', ops, async (req) => {
     const { limit, offset, status } = reportsQuery.parse(req.query);

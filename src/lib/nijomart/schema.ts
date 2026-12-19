@@ -5750,6 +5750,12 @@ retry_until: string | null;
 retry_paid_at: string | null;
 pending: number;
 escalated: number;
+confirmableItems: {
+shopOrderId: string;
+itemId: string;
+name: string;
+qty: number;
+}[];
 }[];
 };
 };
@@ -5906,6 +5912,8 @@ requestBody: {
 content: {
 "application/json": {
 reason: string;
+shopOrderId?: string;
+itemIds?: string[];
 };
 };
 };

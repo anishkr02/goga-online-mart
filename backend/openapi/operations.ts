@@ -1,6 +1,6 @@
 import { releaseBody } from '../src/routes/emergency.js';
 import { problemBody, resolveBody, reportsQuery, problemCategories } from '../src/routes/problems.js';
-import {evidence} from '../src/services/recovery.js';
+import {evidence,returnConfirmation} from '../src/services/recovery.js';
 import * as acct from '../src/routes/accounts.js';
 import { locationSchema } from '../src/routes/availability.js';
 import { z } from 'zod';
@@ -966,12 +966,12 @@ route('post /driver/trips/{id}/deliver','Verify the delivery code and record ear
 route('post /driver/trips/{id}/release','Release before the first pickup and restart dispatch',driverSession,ok);
 route('post /admin/dispatch/{id}/retry','Restart an escalated dispatch',ops,obj({id,ok:bool}));
 const recoveryReason=obj({reason:str.trim().min(5).max(500)}).strict();
-route('get /admin/attempts','Review unresolved customer absence or refusal reports, escalated returns first',ops,list(obj({id,order_id:id,reported_at:time,status:str,failure_kind:z.enum(['unavailable','refused']),retry_until:maybeTime,retry_paid_at:maybeTime,pending:n,escalated:n})));
+route('get /admin/attempts','Review unresolved customer absence or refusal reports, escalated returns first',ops,list(obj({id,order_id:id,reported_at:time,status:str,failure_kind:z.enum(['unavailable','refused']),retry_until:maybeTime,retry_paid_at:maybeTime,pending:n,escalated:n,confirmableItems:list(obj({shopOrderId:id,itemId:id,name:str,qty:n}))})));
 route('get /seller/returns','List pending returns for your shops',member,list(obj({attempt_id:id,shop_order_id:id,name_snapshot:str,qty:n,perishable:bool})));
 route('post /driver/stops/{id}/arrive','Start the five-minute wait after GPS verification at pickup',driverSession,ok);
 route('post /admin/attempts/{id}/close','Verify contact evidence (or GPS arrival for a refusal), close attempt and credit driver once',ops,ok,{body:evidence,example:{reason:'Verified calls and delivery notice',calls:['2026-12-18T06:10:00Z','2026-12-18T06:14:00Z'],noticeAt:'2026-12-18T06:11:00Z'},note:'Fresh verification required. Verify distinct calls and notice against contact records.'});
 route('post /admin/attempts/{id}/dispose','Approve disposal of pending perishables only',ops,ok,{body:recoveryReason,note:'Fresh verification required.'});
-route('post /admin/attempts/{id}/confirm-returns','Confirm non-perishable goods returned after the seller deadline passed',ops,ok,{body:recoveryReason,note:'Fresh verification required. Only for returns escalated after 24 hours; nothing is refunded automatically.'});
+route('post /admin/attempts/{id}/confirm-returns','Confirm non-perishable goods returned after the seller deadline passed',ops,ok,{body:returnConfirmation,errors:[409],note:'Fresh verification required. Select shopOrderId for multi-shop attempts. Omit itemIds for all pending escalated non-perishables at that shop. Selections must match in full.'});
 route('post /seller/attempts/{id}/return','Confirm goods returned to your shops',member,ok);
 route('post /admin/refunds/{id}/retry','Queue a provider-confirmed failed refund once',finance,ok,{body:recoveryReason,note:'Fresh verification required. Uses the existing refund liability.'});
 route('post /orders/{id}/reattempt','Pay one delivery fee for non-perishables only',device,z.union([
