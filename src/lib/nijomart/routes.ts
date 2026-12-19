@@ -699,5 +699,25 @@ export const routes = [
     "POST",
     "/admin/dispatch/{id}/emergency-release",
     "AdminBearer"
+  ],
+  [
+    "POST",
+    "/driver/trips/{id}/problems",
+    "DeviceBearer"
+  ],
+  [
+    "GET",
+    "/driver/trips/{id}/problems",
+    "DeviceBearer"
+  ],
+  [
+    "GET",
+    "/admin/problem-reports",
+    "AdminBearer"
+  ],
+  [
+    "POST",
+    "/admin/problem-reports/{id}/resolve",
+    "AdminBearer"
   ]
 ] as const;
