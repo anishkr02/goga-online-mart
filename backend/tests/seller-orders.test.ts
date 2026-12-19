@@ -553,6 +553,61 @@ describe('seller order lifecycle (real Postgres)', () => {
     await tick();
     expect((await stale.work()).offers).toHaveLength(1);
   });
+  async function operationsUser(){
+    const actor=(await one('SELECT customer_id FROM orders')).customer_id;
+    return {authorization:'Bearer '+await adminSession(db.pool,PEPPER,actor,nowMs)};
+  }
+  it('emergency release verifies quota and reoffers only once without a credit',async()=>{
+    const {trip,d}=await assigned();
+    nowMs+=121000;
+    const admin=await operationsUser();
+    const url='/admin/dispatch/'+trip.id+'/emergency-release';
+    const body={driverId:d.uid,verified:true,decision:'exempt',reason:'Verified bicycle breakdown'};
+    expect((await request(url,'POST',body,d.headers)).statusCode).toBe(403);
+    const view=await request(url,'GET',undefined,admin);
+    expect(view.json()).toMatchObject({used:0,cap:2,driverId:d.uid});
+    expect(view.json().resetsAt).toMatch(/T18:30:00.000Z$/);
+    expect((await request(url,'POST',{...body,verified:false},admin)).statusCode).toBe(400);
+    const send=()=>request(url,'POST',body,admin);
+    const results=await Promise.all([send(),send()]);
+    expect(results.map(r=>r.statusCode).sort(),results.map(r=>r.body).join()).toEqual([200,409]);
+    expect((await one("SELECT count(*) FROM audit_logs WHERE action='admin.dispatch.emergency_release'")).count).toBe('1');
+    expect((await one("SELECT cancel_counts_against_driver FROM trips WHERE status='cancelled'")).cancel_counts_against_driver).toBe(false);
+    expect((await one("SELECT count(*) FROM driver_earnings")).count).toBe('0');
+    expect((await one("SELECT status FROM deliveries")).status).toBe('offered');
+  });
+  it('emergency release at cap needs an explicit decision and audits an override',async()=>{
+    const {trip,d}=await assigned();
+    nowMs+=121000;
+    const admin=await operationsUser();
+    await db.pool.query("UPDATE settings SET value='0' WHERE key='driver.emergency_monthly_cap'");
+    const send=(decision:string,extra={})=>request('/admin/dispatch/'+trip.id+'/emergency-release','POST',
+      {driverId:d.uid,verified:true,decision,reason:'Ambulance confirmed',...extra},admin);
+    expect((await send('exempt')).statusCode).toBe(409);
+    expect((await send('override')).statusCode).toBe(400);
+    expect((await send('override',{overrideReason:'Hospital admission verified'})).statusCode).toBe(200);
+    expect((await one("SELECT after_data FROM audit_logs WHERE action='admin.dispatch.emergency_release'")).after_data)
+      .toMatchObject({decision:'override',overrideReason:'Hospital admission verified',counted:false});
+  });
+  it('unverified emergency release applies normal penalty rules and cannot skip an available exemption',async()=>{
+    const {trip,d}=await assigned();
+    nowMs+=121000;
+    const admin=await operationsUser();
+    const url='/admin/dispatch/'+trip.id+'/emergency-release';
+    const base={driverId:d.uid,reason:'Driver could not continue'};
+    expect((await request(url,'POST',{...base,verified:true,decision:'standard'},admin)).statusCode).toBe(409);
+    expect((await request(url,'POST',{...base,verified:false,decision:'standard'},admin)).statusCode).toBe(200);
+    const row=await one("SELECT cancel_counts_against_driver,emergency_decision FROM trips WHERE status='cancelled'");
+    expect(row).toMatchObject({cancel_counts_against_driver:true,emergency_decision:'standard'});
+  });
+  it('emergency release cannot strand collected goods',async()=>{
+    const {trip,d,o,collect}=await assigned();
+    await call(o.id,'ready');
+    await collect();
+    const result=await request('/admin/dispatch/'+trip.id+'/emergency-release','POST',
+      {driverId:d.uid,verified:false,decision:'standard',reason:'After pickup'},await operationsUser());
+    expect(result.statusCode).toBe(409);
+  });
   it('reoffers an uncollected trip to a different driver and blocks post-pickup release', async () => {
     const { o, d, trip } = await assigned();
     const other = await courier(2);
@@ -635,6 +690,11 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await one('SELECT status FROM orders')).status).toBe('completed');
     expect((await one('SELECT count(*) FROM driver_earnings')).count).toBe('1');
     expect((await d.work()).earnedPaise).toBe(trip.payPaise);
+    const overview = await request('/driver/dashboard','GET',undefined,d.headers);
+    expect(overview.json()).toMatchObject({
+      profile: { completed: 1 },
+      totals: { lifetime: trip.payPaise, today: trip.payPaise }
+    });
   });
   it('locks five wrong guesses and rejects expired proof until customer renewal', async () => {
     const { o, d, trip, collect } = await assigned();

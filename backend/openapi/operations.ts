@@ -1,3 +1,4 @@
+import { releaseBody } from '../src/routes/emergency.js';
 import {evidence} from '../src/services/recovery.js';
 import * as acct from '../src/routes/accounts.js';
 import { locationSchema } from '../src/routes/availability.js';
@@ -1039,3 +1040,9 @@ route('get /admin/dispatch/{id}/drivers', 'List eligible drivers after escalatio
   list(obj({ id, name: nullable, metres: n })));
 route('post /admin/dispatch/{id}/assign', 'Assign an escalated trip to an available driver', ops,
   obj({ id, driverId: id }), { body: obj({ driverId: id }).strict() });
+
+const allowance = obj({driverId:id,cap:n,used:n,resetsAt:str});
+route('get /admin/dispatch/{id}/emergency-release','Check pre-pickup eligibility and verified exemptions',ops,allowance);
+route('post /admin/dispatch/{id}/emergency-release','Release before pickup with an explicit audited decision',ops,
+  obj({id,driverId:id,reason:str,verified:bool,decision:z.enum(['exempt','override','standard']),overrideReason:str.optional(),before:allowance,counted:bool}),
+  {body:releaseBody});

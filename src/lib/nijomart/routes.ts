@@ -689,5 +689,15 @@ export const routes = [
     "POST",
     "/admin/dispatch/{id}/assign",
     "AdminBearer"
+  ],
+  [
+    "GET",
+    "/admin/dispatch/{id}/emergency-release",
+    "AdminBearer"
+  ],
+  [
+    "POST",
+    "/admin/dispatch/{id}/emergency-release",
+    "AdminBearer"
   ]
 ] as const;

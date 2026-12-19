@@ -1,3 +1,4 @@
+import { registerEmergency } from './emergency.js';
 import {currentDocuments} from './availability.js';
 import {tripAction} from '../services/arrival.js';
 import {deadlineSql} from '../services/dispatch.js';
@@ -23,6 +24,7 @@ export function registerTrips(
     if (req.url.startsWith('/driver/work') || req.url.startsWith('/admin/dispatch'))
       reply.header('Cache-Control', 'private, no-store');
   });
+  registerEmergency(app,pool,pepper,clock);
   const driver = { preHandler: createRequireRole(pool, pepper, ['driver'], clock) };
   app.post('/driver/stops/:id/arrive',driver,async req=>tripAction(pool,req.auth!,params.parse(req.params).id,'shop-arrival',clock));
   for(const action of ['check-in','arrive','unavailable'] as const)
