@@ -635,6 +635,11 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await one('SELECT status FROM orders')).status).toBe('completed');
     expect((await one('SELECT count(*) FROM driver_earnings')).count).toBe('1');
     expect((await d.work()).earnedPaise).toBe(trip.payPaise);
+    const overview = await request('/driver/dashboard','GET',undefined,d.headers);
+    expect(overview.json()).toMatchObject({
+      profile: { completed: 1 },
+      totals: { lifetime: trip.payPaise, today: trip.payPaise }
+    });
   });
   it('locks five wrong guesses and rejects expired proof until customer renewal', async () => {
     const { o, d, trip, collect } = await assigned();
