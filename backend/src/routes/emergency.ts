@@ -20,8 +20,8 @@ async function allowance(c:PoolClient, id:string, now:Date) {
   if (!assignment?.driver_id) throw new HttpError(409,'Only assigned trips before pickup are eligible');
   const driverId:string = assignment.driver_id;
   const {cap,day} = (await c.query(`SELECT
-    (SELECT value::text::int FROM settings WHERE key='driver.emergency_monthly_cap') cap,
-    (SELECT value::text::int FROM settings WHERE key='driver.emergency_reset_day') day`)).rows[0];
+    (SELECT value::text::int FROM settings WHERE key='driver.emergency_monthly_cap') AS cap,
+    (SELECT value::text::int FROM settings WHERE key='driver.emergency_reset_day') AS day`)).rows[0];
   if (!Number.isInteger(cap) || cap<0 || !Number.isInteger(day) || day<1 || day>28)
     throw new HttpError(409,'Check emergency release settings');
   const {used,reset} = (await c.query(`WITH period AS (

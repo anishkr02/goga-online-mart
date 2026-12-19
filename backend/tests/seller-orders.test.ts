@@ -589,6 +589,17 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await one("SELECT after_data FROM audit_logs WHERE action='admin.dispatch.emergency_release'")).after_data)
       .toMatchObject({decision:'override',overrideReason:'Hospital admission verified',counted:false});
   });
+  it('unverified emergency release applies normal penalty rules and cannot skip an available exemption',async()=>{
+    const {trip,d}=await assigned();
+    nowMs+=121000;
+    const admin=await operationsUser();
+    const url='/admin/dispatch/'+trip.id+'/emergency-release';
+    const base={driverId:d.uid,reason:'Driver could not continue'};
+    expect((await request(url,'POST',{...base,verified:true,decision:'standard'},admin)).statusCode).toBe(409);
+    expect((await request(url,'POST',{...base,verified:false,decision:'standard'},admin)).statusCode).toBe(200);
+    const row=await one("SELECT cancel_counts_against_driver,emergency_decision FROM trips WHERE status='cancelled'");
+    expect(row).toMatchObject({cancel_counts_against_driver:true,emergency_decision:'standard'});
+  });
   it('emergency release cannot strand collected goods',async()=>{
     const {trip,d,o,collect}=await assigned();
     await call(o.id,'ready');
