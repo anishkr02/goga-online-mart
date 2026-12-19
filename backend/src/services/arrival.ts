@@ -7,7 +7,7 @@ export function tripAction(
   pool: Pool,
   a: AuthContext,
   trip: string,
-  action: 'check-in' | 'arrive' | 'unavailable' | 'shop-arrival',
+  action: 'check-in' | 'arrive' | 'unavailable' | 'refused' | 'shop-arrival',
   clock: () => number,
 ) {
   return transaction(pool, async (c) => {
@@ -63,17 +63,20 @@ export function tripAction(
         [row.id, a.userId, trip, now, meters],
       );
     } else {
+      const refused = action === 'refused';
       const reported = await c.query(
-        `UPDATE delivery_attempts SET reported_at=$3::timestamptz,minutes_at_stop=floor(extract(epoch FROM ($3::timestamptz-arrived_at))/60)
+        `UPDATE delivery_attempts SET reported_at=$3::timestamptz,failure_kind=$5,minutes_at_stop=floor(extract(epoch FROM ($3::timestamptz-arrived_at))/60)
  WHERE delivery_id=$1 AND driver_id=$2 AND status='in_progress' AND reported_at IS NULL
- AND arrived_at<=$3::timestamptz-$4::int*interval '1 minute' RETURNING id`,
-        [row.id, a.userId, now, policy.wait_minutes],
+ AND ($6::boolean OR arrived_at<=$3::timestamptz-$4::int*interval '1 minute') RETURNING id`,
+        [row.id, a.userId, now, policy.wait_minutes, refused ? 'refused' : 'unavailable', refused],
       );
       if (!reported.rowCount)
-        conflict('Mark arrival first, wait ' + policy.wait_minutes + ' minutes and report once.');
+        conflict(refused ? 'Mark arrival first and report once.' : 'Mark arrival first, wait ' + policy.wait_minutes + ' minutes and report once.');
       await c.query(
-        `INSERT INTO issue_reports(order_id,reporter_id,reason) VALUES($1,$2,'Customer unavailable at drop-off. Operations must verify contact attempts before any decision.')`,
-        [row.oid, a.userId],
+        `INSERT INTO issue_reports(order_id,reporter_id,reason) VALUES($1,$2,$3)`,
+        [row.oid, a.userId, refused
+          ? 'Customer refused delivery at drop-off. Operations must verify before any decision.'
+          : 'Customer unavailable at drop-off. Operations must verify contact attempts before any decision.'],
       );
     }
     return { ok: true };

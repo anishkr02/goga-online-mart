@@ -906,6 +906,58 @@ describe('seller order lifecycle (real Postgres)', () => {
     expect((await d.work()).active).toBeNull();
     return id;
   }
+  it('verifies a customer refusal by GPS arrival, pays the driver once and keeps the reattempt option',async()=>{
+    const {o,d,trip,collect}=await assigned();
+    await call(o.id,'ready');await collect();
+    const act=(name:string)=>d.post('trips/'+trip.id+'/'+name);
+    expect((await act('refused')).statusCode).toBe(409);
+    expect((await act('arrive')).statusCode).toBe(200);
+    expect((await d.locate()).statusCode).toBe(200);
+    expect((await act('refused')).statusCode).toBe(200);
+    expect((await act('refused')).statusCode).toBe(409);
+    const headers=await reviewer();
+    const queue=(await request('/admin/attempts','GET',undefined,headers)).json();
+    expect(queue[0]).toMatchObject({failure_kind:'refused',pending:0});
+    const close=()=>request('/admin/attempts/'+queue[0].id+'/close','POST',{reason:'Customer refusal confirmed by call'},headers);
+    const res=await close();expect(res.statusCode,res.body).toBe(200);
+    expect((await close()).statusCode).toBe(409);
+    expect((await one('SELECT count(*) FROM driver_earnings')).count).toBe('1');
+    expect((await one('SELECT retry_until FROM delivery_attempts')).retry_until).not.toBeNull();
+  });
+  it('still requires logged calls and the waiting period for an unavailable customer',async()=>{
+    const {o,d,trip,collect}=await assigned();
+    await call(o.id,'ready');await collect();
+    const act=(name:string)=>d.post('trips/'+trip.id+'/'+name);
+    expect((await act('arrive')).statusCode).toBe(200);
+    nowMs+=600000;await d.locate();
+    expect((await act('unavailable')).statusCode).toBe(200);
+    const headers=await reviewer();
+    const id=(await request('/admin/attempts','GET',undefined,headers)).json()[0].id;
+    expect((await request('/admin/attempts/'+id+'/close','POST',{reason:'No contact evidence supplied'},headers)).statusCode).toBe(409);
+    expect((await one('SELECT count(*) FROM driver_earnings')).count).toBe('0');
+  });
+  it('escalates unconfirmed returns after 24 hours and lets operations confirm without auto-refunding',async()=>{
+    const {o,d,trip,collect}=await assigned();
+    await call(o.id,'ready');await collect();
+    const id=await absent(d,trip.id);
+    nowMs+=24*3600000-1000;await recoverReturns(db.pool,()=>nowMs);
+    expect((await one('SELECT count(*) FROM delivery_returns WHERE escalated_at IS NOT NULL')).count).toBe('0');
+    const headers=await reviewer();
+    const confirm=(body:object,h=headers)=>request('/admin/attempts/'+id+'/confirm-returns','POST',body,h);
+    expect((await confirm({reason:'Seller confirmed by phone'})).statusCode).toBe(409);
+    nowMs+=2000;await recoverReturns(db.pool,()=>nowMs);
+    expect((await one('SELECT count(*) FROM delivery_returns WHERE escalated_at IS NOT NULL')).count).toBe('1');
+    expect(await one('SELECT id FROM refunds')).toBeUndefined();
+    const queue=(await request('/admin/attempts','GET',undefined,headers)).json();
+    expect(queue[0]).toMatchObject({id,pending:1,escalated:1});
+    expect((await confirm({reason:'ok'})).statusCode).toBe(400);
+    expect((await confirm({reason:'Seller confirmed by phone'},d.headers)).statusCode).toBe(401);
+    expect((await confirm({reason:'Seller confirmed by phone'})).statusCode).toBe(200);
+    expect((await confirm({reason:'Seller confirmed by phone'})).statusCode).toBe(409);
+    expect((await one("SELECT count(*) FROM audit_logs WHERE action='admin.returns.confirm'")).count).toBe('1');
+    await recoverReturns(db.pool,()=>nowMs);
+    expect((await one('SELECT count(*) FROM refunds')).count).toBe('1');
+  });
   it('does not reattempt or refund perishable-only goods',async()=>{
     const {o,d,trip,collect}=await assigned();
     await db.pool.query('UPDATE order_items SET perishable=true');

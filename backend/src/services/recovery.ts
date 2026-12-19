@@ -7,8 +7,9 @@ import {z} from 'zod';
 
 export const evidence=z.object({
   reason:z.string().trim().min(5).max(500),
-  calls:z.array(z.string().datetime()).min(2).max(10),
-  noticeAt:z.string().datetime(),
+  // Required for unavailable customers. A refusal is verified by GPS arrival and the reason alone.
+  calls:z.array(z.string().datetime()).max(10).optional(),
+  noticeAt:z.string().datetime().optional(),
 }).strict();
 
 // Operations verifies timestamps against the contact record. Never trust a driver-supplied fee.
@@ -23,16 +24,20 @@ export async function closeAttempt(c:PoolClient,id:string,input:z.infer<typeof e
     WHERE a.id=$1 AND a.status='in_progress' AND a.reported_at IS NOT NULL AND d.status='on_the_way'
     AND o.status='placed' AND t.status='in_progress' FOR UPDATE OF o,d,a,t`,[id])).rows[0];
   if(!a)conflict('No active reported attempt');
-  const calls=[...new Set(input.calls.map(Date.parse))];
-  if(a.radius==null || a.calls_needed==null || a.wait_minutes==null || a.minutes_needed==null || a.minutes_at_stop==null || a.distance_to_pin_m==null || a.distance_to_pin_m>a.radius || !a.arrived_at ||
-    a.minutes_at_stop<Math.max(a.minutes_needed,a.wait_minutes) || calls.length<a.calls_needed ||
-    [...calls,Date.parse(input.noticeAt)].some(t=>t<+a.arrived_at || t>+a.reported_at))
+  const refused=a.failure_kind==='refused';
+  const calls=refused?[]:[...new Set((input.calls??[]).map(Date.parse))];
+  const notice=input.noticeAt?Date.parse(input.noticeAt):null;
+  const atPin=a.radius!=null && a.distance_to_pin_m!=null && a.distance_to_pin_m<=a.radius && !!a.arrived_at;
+  const contactOk=refused || (a.calls_needed!=null && a.wait_minutes!=null && a.minutes_needed!=null && a.minutes_at_stop!=null &&
+    a.minutes_at_stop>=Math.max(a.minutes_needed,a.wait_minutes) && calls.length>=a.calls_needed && notice!=null &&
+    [...calls,notice].every(t=>t>=+a.arrived_at && t<=+a.reported_at));
+  if(!atPin || !contactOk)
     conflict('Insufficient verified contact or arrival evidence');
   for(const time of calls)await c.query('INSERT INTO delivery_call_logs(attempt_id,called_at) VALUES($1,$2)',[id,new Date(time)]);
-  const items=(await c.query(`INSERT INTO delivery_returns(attempt_id,item_id,state)
-    SELECT $1,i.id,'pending' FROM order_items i JOIN shop_orders s ON s.id=i.shop_order_id
+  const items=(await c.query(`INSERT INTO delivery_returns(attempt_id,item_id,state,created_at)
+    SELECT $1,i.id,'pending',$4 FROM order_items i JOIN shop_orders s ON s.id=i.shop_order_id
     WHERE s.order_id=$2 AND s.status='picked_up' AND i.status='ok' AND ($3::integer=1 OR NOT i.perishable)
-    RETURNING item_id`,[id,a.order_id,a.attempt_no])).rowCount;
+    RETURNING item_id`,[id,a.order_id,a.attempt_no,now])).rowCount;
   if(!items)conflict('Missing collected goods');
   const updated=await c.query(`UPDATE delivery_attempts SET status='failed_customer_unavailable',
     proof_ok=true,ended_at=$2,call_attempts=$3,retry_until=CASE WHEN attempt_no=1 AND EXISTS(
@@ -44,7 +49,7 @@ export async function closeAttempt(c:PoolClient,id:string,input:z.infer<typeof e
   await c.query("DELETE FROM delivery_otps WHERE delivery_id=$1",[a.delivery_id]);
   await c.query(`INSERT INTO driver_earnings(driver_id,delivery_attempt_id,trip_id,kind,amount_paise,created_at)
     VALUES($1,$2,$3,'delivery',$4,$5)`,[a.driver_id,id,a.trip_id,a.driver_earning_paise,now]);
-  return {...input,priorStatus:a.status,driverId:a.driver_id,orderId:a.order_id,driverPay:a.driver_earning_paise,retryUntil:updated.rows[0].retry_until};
+  return {...input,kind:a.failure_kind,priorStatus:a.status,driverId:a.driver_id,orderId:a.order_id,driverPay:a.driver_earning_paise,retryUntil:updated.rows[0].retry_until};
 }
 
 export async function confirmGoods(c:PoolClient,id:string,actor:string,dispose:boolean,now:Date){
@@ -58,8 +63,24 @@ export async function confirmGoods(c:PoolClient,id:string,actor:string,dispose:b
   return {items:result.rows.map(r=>r.item_id)};
 }
 
+// Alert operations when a seller has not confirmed returned goods in time. No money moves here.
+export async function escalateReturns(pool:Pool,now:Date){
+  await pool.query(`UPDATE delivery_returns SET escalated_at=$1 WHERE state='pending' AND escalated_at IS NULL
+    AND created_at<=$1::timestamptz-(SELECT value::text::int FROM settings WHERE key='failed.return_confirm_hours')*interval '1 hour'`,[now]);
+}
+
+// Operations confirms an escalated return after checking with the seller. Audited by the caller.
+export async function adminConfirmReturned(c:PoolClient,id:string,actor:string,now:Date){
+  const result=await c.query(`UPDATE delivery_returns r SET state='returned',confirmed_by=$2,confirmed_at=$3
+    FROM order_items i WHERE r.attempt_id=$1 AND r.item_id=i.id AND r.state='pending'
+    AND r.escalated_at IS NOT NULL AND NOT i.perishable RETURNING r.item_id`,[id,actor,now]);
+  if(!result.rowCount)conflict('No escalated returns awaiting confirmation');
+  return {items:result.rows.map(r=>r.item_id)};
+}
+
 export async function recoverReturns(pool:Pool,clock=Date.now){
   const now=new Date(clock());
+  await escalateReturns(pool,now);
   const due=await pool.query(`SELECT a.id,d.order_id FROM delivery_attempts a JOIN deliveries d ON a.delivery_id=d.id
     WHERE a.status='failed_customer_unavailable' AND a.resolved_at IS NULL AND d.status='failed'
     AND (a.retry_until IS NULL OR a.retry_until<=$1 OR a.retry_paid_at IS NOT NULL)
