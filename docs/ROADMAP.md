@@ -31,23 +31,27 @@ Run the four-account rehearsal with `npm --prefix backend test -- tests/seller-o
 
 Before enabling batching, rehearse the client flow with separate sessions. Verify real foreground GPS, stale fixes, offline/reconnect and shop arrival on a phone. Check the seller, driver, admin and customer recovery controls, including calls, returns and a paid retry. Keep emergency escalation and native notifications on the Stage 5 checklist.
 
-### Stage 6A ? Evaluate two scheduled orders first
+### Stage 6A and 6B ? Scheduled pairs and capacity
 
 Start with a read-only comparison. Use two paid, ready orders with overlapping delivery windows and nearby shops. Keep on-demand and hot-food trips separate. Do not create offers or change assignments during evaluation.
 
 | Scenario | Expected decision |
 |---|---|
 | Two ordinary orders, two bag units available, same zone and feasible route | Accept the pair |
-| One ordinary multi-shop order and one bulky order needing two units, only two units available | Reject for capacity |
+| Combined packed weight exceeds the vehicle limit or either order requires special handling | Reject for capacity |
 | Either order already assigned, unpaid, awaiting a shop or out of window | Exclude it |
 | Additional route time exceeds 10 minutes, a delivery misses its slot or the first pickup is more than 45 minutes before a drop-off | Reject for time |
 | Vehicle distance limit exceeded or zone compatibility unknown | Keep separate |
 
-Use the existing batch settings for the six-order cap, 45-minute limit, 10-minute detour and 1.3 distance factor. Count a normal order as one unit. Decide how the catalogue identifies two- and three-unit bulky orders before replacing the current shop-count estimate. Compare routes with pickup-before-drop-off precedence and driver approach distance. Return stop order, capacity usage, estimated delivery times and a rejection reason for every failed constraint.
+Live batching stays off. Run `npm --prefix backend run batch:preview` with a migrated local development database. The simulator accepts exactly two orders. The lower of `dispatch.preview_max_orders` and the legacy `batch.max_orders` applies, with a hard ceiling of two. Set the preview limit to one to reject pairs. Check one unit per ordinary order, combined packed weight, handling and vehicle range. Heavy orders that exceed single-trip capacity require manual arrangements and customer approval.
 
-### Stage 6B onward
+### Stage 6E?6H ? Pilot preview rules
 
-Validate the chosen route, then recheck assignment, stock, driver location and capacity in one transaction. Adapt single-delivery trip assumptions before enabling shared offers. Test two drivers racing for the same batch, a late seller, a rejected pickup and one unavailable customer while the remaining deliveries continue. Verify one code and one settlement record per eligible attempt. Expand beyond pairs only after these cases pass.
+Use scheduled orders only. Exclude hot food and on-demand orders. Include approach distance, service and waiting in time estimates. Keep the 10-minute detour and 45-minute carrying limits. The preview applies no discount and creates no offers or payments. Defer 6C, 6D and 6I.
+
+### Stage 6J ? Load and concurrency
+
+Run concurrent preview evaluations with independent eligibility and capacity inputs. Check that invalid cases cannot change other results. Before any future live rollout, recheck assignment, stock, driver location and capacity in one transaction. Adapt single-delivery trip assumptions before enabling shared offers. Test two drivers racing for the same batch, a late seller, a rejected pickup and one unavailable customer while the remaining deliveries continue. Verify one code and one settlement record per eligible attempt. Any live rollout or increase beyond pairs needs a separate decision.
 
 ## Release checks
 

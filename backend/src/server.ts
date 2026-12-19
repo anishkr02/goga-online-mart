@@ -12,6 +12,8 @@ import { SettingsService } from './services/settings.js';
 async function main(): Promise<void> {
   const env = loadEnv();
   const pool = createPool(env.DATABASE_URL);
+  if (env.NODE_ENV === 'production' && env.ALLOW_MOCK_MESSAGING)
+    console.warn('WARNING: production is running with mock SMS and email. One-time codes will not be delivered to users.');
 
   const paymentGateway = configuredGateway(env);
 

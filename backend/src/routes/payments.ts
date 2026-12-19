@@ -1,6 +1,6 @@
 import {adminGuard} from '../middleware/admin.js';
 import {auditedChange} from './admin-reviews.js';
-import {adminConfirmReturned,closeAttempt,confirmGoods,evidence} from '../services/recovery.js';
+import {returnConfirmation,adminConfirmReturned,closeAttempt,confirmGoods,evidence} from '../services/recovery.js';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -33,7 +33,12 @@ export function registerPaymentRoutes(
   app.get('/admin/attempts',{preHandler:adminGuard(pool,authTokenPepper,nowFn,['operations'])},async()=>
     (await pool.query(`SELECT a.id,d.order_id,a.reported_at,a.status,a.failure_kind,a.retry_until,a.retry_paid_at,
       (SELECT count(*)::int FROM delivery_returns WHERE attempt_id=a.id AND state='pending') AS pending,
-      (SELECT count(*)::int FROM delivery_returns WHERE attempt_id=a.id AND state='pending' AND escalated_at IS NOT NULL) AS escalated
+      (SELECT count(*)::int FROM delivery_returns WHERE attempt_id=a.id AND state='pending' AND escalated_at IS NOT NULL) AS escalated,
+      COALESCE((SELECT json_agg(json_build_object('shopOrderId',i.shop_order_id,'itemId',i.id,
+        'name',i.name_snapshot,'qty',i.qty) ORDER BY i.shop_order_id,i.id)
+        FROM delivery_returns r JOIN order_items i ON i.id=r.item_id
+        WHERE r.attempt_id=a.id AND r.state='pending' AND r.escalated_at IS NOT NULL AND NOT i.perishable),
+        '[]'::json) AS "confirmableItems"
       FROM delivery_attempts a JOIN deliveries d ON d.id=a.delivery_id
       WHERE a.reported_at IS NOT NULL AND a.resolved_at IS NULL AND a.status IN ('in_progress','failed_customer_unavailable')
       ORDER BY (SELECT count(*) FROM delivery_returns WHERE attempt_id=a.id AND state='pending' AND escalated_at IS NOT NULL) DESC,a.reported_at`)).rows);
@@ -57,9 +62,9 @@ export function registerPaymentRoutes(
   app.post('/admin/attempts/:id/confirm-returns',ops,async req=>{
     const {id}=paramsSchema.parse(req.params);
     const actor=req.auth!.userId;
-    const body=reason.parse(req.body);
+    const body=returnConfirmation.parse(req.body);
     await auditedChange(pool,actor,'delivery_attempt',id,'admin.returns.confirm',
-      async c=>({...await adminConfirmReturned(c,id,actor,new Date(nowFn())),...body}));
+      async c=>({...await adminConfirmReturned(c,id,actor,new Date(nowFn()),body),reason:body.reason}));
     return {ok:true};
   });
   for(const dispose of [true,false]){
