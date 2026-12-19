@@ -4,6 +4,7 @@ import { parsePricingRules } from '../pricing/rules.js';
 import { driverEarningPaise } from '../pricing/fees.js';
 import { StraightLineProvider } from '../pricing/distance.js';
 import type { AuthContext } from '../middleware/auth.js';
+import { planLoad, type LoadProduct } from './delivery-load.js';
 import { onlineSql } from '../routes/availability.js';
 
 export async function transaction<T>(pool: Pool, work: (c: PoolClient) => Promise<T>) {
@@ -33,6 +34,30 @@ async function policy(c: PoolClient) {
     return n;
   };
 }
+// Pre-migration paid orders have no snapshot. Never invent a grocery weight.
+// Resolve them from the catalogue once sellers supply the missing measurements.
+async function resolveLegacyLoad(c: PoolClient, trip: string, persist: boolean) {
+  const legacy = (await c.query(
+    `SELECT o.id FROM orders o JOIN deliveries d ON d.order_id=o.id
+     WHERE d.trip_id=$1 AND o.load_snapshot IS NULL ${persist ? 'FOR UPDATE OF o' : ''}`, [trip])).rows[0];
+  if (!legacy) return;
+  const {rows} = await c.query<LoadProduct & {qty:number}>(
+    `SELECT p.id,p.packed_weight_g,p.handling,cat.delivery_class,cat.default_weight_g,i.qty
+     FROM order_items i JOIN shop_orders s ON s.id=i.shop_order_id
+     JOIN products p ON p.id=i.product_id JOIN categories cat ON cat.id=p.category_id
+     WHERE s.order_id=$1 AND s.status NOT IN ('cancelled','rejected')
+     ORDER BY p.id ${persist ? 'FOR SHARE OF p,cat' : ''}`, [legacy.id]);
+  if (!rows.length || rows.some(p => p.handling || p.delivery_class==='special' ||
+      (!p.packed_weight_g && !p.default_weight_g))) return;
+  const fleet = await c.query('SELECT vehicle_type,max_load_g FROM vehicle_config WHERE max_load_g IS NOT NULL');
+  const load = planLoad(rows.map(product => ({product,qty:product.qty})),fleet.rows);
+  if (persist && load.checkoutAllowed) {
+    await c.query('UPDATE orders SET load_snapshot=$2 WHERE id=$1 AND load_snapshot IS NULL',
+      [legacy.id,load]);
+  }
+  return load;
+}
+
 async function eligible(
   c: PoolClient,
   trip: string,
@@ -40,6 +65,7 @@ async function eligible(
   now: Date,
   n: (key: string) => number,
   auth?: AuthContext,
+  persist = true,
 ) {
   const stops = (
     await c.query(
@@ -49,6 +75,7 @@ async function eligible(
     )
   ).rows;
   if (stops.length < 2) return [];
+  const legacy = await resolveLegacyLoad(c, trip, persist);
   let metres = 0;
   for (let i = 1; i < stops.length; i++)
     metres += (await distance.distance(stops[i - 1], stops[i])).meters;
@@ -59,6 +86,8 @@ async function eligible(
  JOIN vehicle_config v ON v.vehicle_type=d.vehicle_type JOIN trips t ON t.id=$1 JOIN deliveries de ON de.trip_id=t.id
  JOIN orders o ON o.id=de.order_id CROSS JOIN bounds WHERE ${onlineSql}
  AND d.user_id<>o.customer_id AND d.bag_capacity_units>=t.bag_units_total
+ AND COALESCE(o.load_snapshot,$6::jsonb)->>'status'='single_trip'
+ AND v.max_load_g >= (COALESCE(o.load_snapshot,$6::jsonb)->>'totalGrams')::bigint
  AND ($4::uuid IS NULL OR (ds.id=$4 AND ds.refresh_hash=$5))
  AND NOT EXISTS(SELECT FROM trip_stops prev JOIN trips old ON old.id=prev.trip_id WHERE prev.delivery_id=de.id AND old.status='cancelled' AND old.cancel_reason IS DISTINCT FROM 'Shop wait exceeded' AND old.driver_id=d.user_id)
  AND NOT EXISTS(SELECT FROM trips busy WHERE busy.driver_id=d.user_id AND busy.status IN ('assigned','in_progress'))
@@ -70,6 +99,7 @@ async function eligible(
       new Date(+now - n('location_max_age_seconds') * 1000),
       auth?.sessionId,
       auth?.tokenHash,
+      legacy ?? null,
     ],
   );
   const radius = n(round === 1 ? 'radius_m' : 'wide_radius_m');
@@ -91,7 +121,7 @@ export async function escalatedDrivers(c: PoolClient, trip: string, now: Date) {
     [trip, now],
   );
   if (!open.rowCount) conflict('Search still running, already assigned or delivery window closed.');
-  const candidates = await eligible(c, trip, 2, now, await policy(c));
+  const candidates = await eligible(c, trip, 2, now, await policy(c), undefined, false);
   return candidates.map(({ id, name, approach }) => ({ id, name, metres: Math.round(approach) }));
 }
 
@@ -105,6 +135,7 @@ export async function assignEscalated(c: PoolClient, trip: string, driverId: str
   await c.query('SELECT user_id FROM driver_profiles WHERE user_id=$1 FOR UPDATE', [driverId]);
   await c.query('SELECT driver_id FROM driver_locations_current WHERE driver_id=$1 FOR UPDATE', [driverId]);
   const now = new Date(clock());
+  await resolveLegacyLoad(c, trip, true);
   const candidates = await escalatedDrivers(c, trip, now);
   if (!candidates.some((d) => d.id === driverId)) conflict('Driver unavailable. Refresh the list.');
   const changed = await c.query(
@@ -184,20 +215,21 @@ export async function dispatch(pool: Pool, clock = Date.now) {
       if(!Number.isFinite(+opens) || opens>now) return;
       const start = t && t.created_at>opens ? t.created_at : opens;
       if (!t || t.delivery==='pending_dispatch') {
+        const bags = 1; // One order. Weight, not shop count, determines vehicle eligibility.
         const retry=t?.delivery_id;
         const pay = driverEarningPaise(parsePricingRules(o.rules), Number(o.delivery_fee_paise));
         t = (
           await c.query(
             `INSERT INTO trips(kind,status,zone_id,bag_units_total,est_driver_earning_paise,created_at) VALUES($1,'offered',$2,$3,$4,$5) RETURNING *`,
-            [o.mode, o.zone_id, shops.length, pay, now],
+            [o.mode, o.zone_id, bags, pay, now],
           )
         ).rows[0];
         const de = retry ? (await c.query(`UPDATE deliveries SET trip_id=$2,status='offered',bag_units=$3
-          WHERE id=$1 AND status='pending_dispatch' RETURNING id`,[retry,t.id,shops.length])).rows[0] : (
+          WHERE id=$1 AND status='pending_dispatch' RETURNING id`,[retry,t.id,bags])).rows[0] : (
           await c.query(
             `INSERT INTO deliveries(order_id,trip_id,mode,status,full_fee_paise,driver_earning_paise,bag_units,is_hot_food)
  VALUES($1,$2,$3,'offered',$4,$5,$6,$7) RETURNING id`,
-            [id, t.id, o.mode, o.delivery_fee_paise, pay, shops.length, o.has_hot_food],
+            [id, t.id, o.mode, o.delivery_fee_paise, pay, bags, o.has_hot_food],
           )
         ).rows[0];
         let seq = 1;

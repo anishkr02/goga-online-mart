@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { operations, security, treeNode, type Operation } from './operations.js';
-import { editable } from '../src/routes/admin-reporting.js';
+import { editable, fleetType } from '../src/routes/admin-reporting.js';
 
 type Schema = {
   type?: string | string[];
@@ -144,7 +144,7 @@ function parameter(name: string, location: string, s: Schema, required: boolean)
 function operation(o: Operation) {
   const { method, path, access } = o;
   const parameters = Array.from(path.matchAll(/\{(\w+)\}/g), (m) =>
-    parameter(m[1]!, 'path', schema(m[1] === 'key' ? editable : z.string().uuid()), true),
+    parameter(m[1]!, 'path', schema(m[1] === 'key' ? editable : m[1] === 'vehicleType' ? fleetType : z.string().uuid()), true),
   );
   if (o.query) {
     const query = schema(o.query);

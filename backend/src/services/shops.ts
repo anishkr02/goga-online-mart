@@ -78,9 +78,9 @@ export class ShopService {
   }
 
   /** The shop this user owns or manages. Staff cannot change shop settings. */
-  private async findOwn(db: Pool | PoolClient, userId: string): Promise<ShopRow | undefined> {
-    const res = await db.query<ShopRow>(
-      `SELECT ${COLUMNS} FROM "shops" s JOIN "shop_members" m ON m."shop_id" = s."id"
+  private async findOwn(db: Pool | PoolClient, userId: string): Promise<(ShopRow & { memberRole: 'owner' | 'manager' }) | undefined> {
+    const res = await db.query<ShopRow & { memberRole: 'owner' | 'manager' }>(
+      `SELECT ${COLUMNS}, m.member_role AS "memberRole" FROM "shops" s JOIN "shop_members" m ON m."shop_id" = s."id"
        WHERE m."user_id" = $1 AND m."is_active" = true AND m."member_role" IN ('owner','manager')
        ORDER BY s."created_at" LIMIT 1`,
       [userId],
@@ -134,8 +134,21 @@ export class ShopService {
 
   async getOwn(userId: string) {
     const shop = await this.findOwn(this.pool, userId);
-    if (!shop) throw new HttpError(404, 'You have no shop yet');
-    return toShop(shop);
+    if (shop) return { ...toShop(shop), memberRole: shop.memberRole };
+
+    // Staff can enter the order workspace without getting a management profile.
+    // Keep findOwn restricted because it is also used to authorize writes.
+    const staff = await this.pool.query(
+      `SELECT s.id AS "shopId", s.name, s.address_text AS "addressText",
+              s.is_open AS "isOpen", s.onboarding_status AS status, m.member_role AS "memberRole"
+         FROM shops s JOIN shop_members m ON m.shop_id=s.id
+        WHERE m.user_id=$1 AND m.is_active AND m.member_role='staff'
+          AND s.is_active AND s.onboarding_status='approved'
+        ORDER BY s.created_at, s.id LIMIT 1`,
+      [userId],
+    );
+    if (!staff.rowCount) throw new HttpError(404, 'You have no shop yet');
+    return staff.rows[0];
   }
 
   async updateOwn(userId: string, changes: ShopChanges) {

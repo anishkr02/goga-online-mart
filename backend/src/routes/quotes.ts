@@ -14,7 +14,7 @@ const quoteBodySchema = z.object({
     .array(
       z.object({
         productId: z.string().uuid(),
-        qty: z.number().int().min(1).max(99),
+        qty: z.number().int().min(1).max(2147483647),
       }),
     )
     .min(1)

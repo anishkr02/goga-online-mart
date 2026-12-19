@@ -57,6 +57,9 @@ export class SellerOrders {
   async list(actor: string) {
     const q = await this.pool.query(
       `SELECT so.id,so.shop_id,so.status,so.items_total_paise,so.seller_payable_paise,
+ m.member_role,so.accepted_at,so.prep_minutes,
+ CASE WHEN o.mode='on_demand' AND so.status='accepted'
+      THEN coalesce(so.accepted_at,o.placed_at) + interval '20 minutes' END AS ready_deadline,
  o.order_no,o.mode,o.slot_start,o.slot_end,o.placed_at,o.window_moved,
  (SELECT json_agg(json_build_object('name',name_snapshot,'qty',qty,'unitPricePaise',unit_price_paise))
  FROM order_items WHERE shop_order_id=so.id AND (NOT perishable OR NOT EXISTS(
@@ -66,7 +69,9 @@ export class SellerOrders {
  AND so.status IN ('awaiting_shop','accepted','ready_for_pickup') ORDER BY o.placed_at,so.id`,
       [actor],
     );
-    return q.rows;
+    return q.rows.map(({ seller_payable_paise, ...order }) =>
+      order.member_role === 'staff' ? order : { ...order, seller_payable_paise },
+    );
   }
   async exempt(actor: string, id: string, reason: string) {
     const { days } = await this.policy();

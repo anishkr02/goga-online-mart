@@ -5,6 +5,8 @@ import { createRequireRole } from '../middleware/auth.js';
 import { ProductService } from '../services/products.js';
 
 // Sanity bound against overflow only (Rs 10 lakh); not a business rule.
+const grams = z.number().int().positive().max(2147483647);
+const handling = z.enum(['oversized', 'fragile', 'long_load', 'goods_vehicle']);
 const paise = z.number().int().min(1).max(100_000_000);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const imageUrl = z
@@ -24,6 +26,8 @@ const sku = z
 const createSchema = z
   .object({
     categoryId: z.string().uuid(),
+    packedWeightG: grams.optional(),
+    handling: handling.optional(),
     name: z.string().trim().min(2).max(120),
     pricePaise: paise,
     mrpPaise: paise.optional(),
@@ -45,6 +49,8 @@ const changesSchema = z
     name: z.string().trim().min(2).max(120),
     pricePaise: paise,
     mrpPaise: paise.nullable(),
+    packedWeightG: grams.nullable(),
+    handling: handling.nullable(),
     description: text(1000).nullable(),
     imageUrl: imageUrl.nullable(),
     sku: sku.nullable(),

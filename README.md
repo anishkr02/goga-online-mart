@@ -20,7 +20,7 @@ For example, if a stationery shop declines its items while a grocer accepts, the
 | Customer web | Bishnu | Local catalogue, cart, delivery windows, checkout and payment status. |
 | Seller web | Avinay | Shop setup, products, inventory and order handling |
 | Driver mobile | Anish | [Expo and local browser driver flows](driver-app/README.md) through delivery confirmation and earnings. |
-| Admin web | Anish | Local authenticator login, dashboard, live dispatch and shop review. |
+| Admin web | Anish + Avinay | Local authenticator login, dashboard, live dispatch and shop review. |
 | Shared backend | Anish | Authentication, pricing, orders, payments, refunds and database |
 
 ## How it fits together

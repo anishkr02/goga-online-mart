@@ -481,7 +481,7 @@ describe('seller order lifecycle (real Postgres)', () => {
  expect((await d.post('trips/'+trip.id+'/deliver',{code})).statusCode).toBe(200);
  expect((await one("select count(*) from driver_earnings")).count).toBe('1');
  });
-  it('requires capacity for both shops and proceeds if the remaining seller cancels after pickup', async () => {
+  it('checks combined weight across two shops as one order and proceeds if the remaining seller cancels after pickup', async () => {
     const s =
       await one(`INSERT INTO shops(seller_user_id,name,address_text,lat,lng,is_open,onboarding_status)
  SELECT seller_user_id,'Second','Test',lat,lng,true,'approved' FROM shops RETURNING id`);
@@ -504,13 +504,13 @@ describe('seller order lifecycle (real Postgres)', () => {
     await call(o.id, 'ready');
     await call(other, 'accept');
     const d = await courier(1);
-    await db.pool.query('UPDATE driver_profiles SET bag_capacity_units=1');
+    await db.pool.query("UPDATE vehicle_config SET max_load_g=1 WHERE vehicle_type='bike'");
     await tick();
     expect((await d.work()).offers).toHaveLength(0);
-    await db.pool.query('UPDATE driver_profiles SET bag_capacity_units=2');
+    await db.pool.query("UPDATE vehicle_config SET max_load_g=15000 WHERE vehicle_type='bike'");
     await tick();
     const f = (await d.work()).offers[0];
-    expect(f.bags).toBe(2);
+    expect(f.bags).toBe(1);
     await d.post('offers/' + f.id + '/accept');
     const stop = (await d.work()).active.stops.find((s: { ready: boolean }) => s.ready);
     expect((await d.post('stops/' + stop.id + '/pickup')).statusCode).toBe(200);
@@ -567,6 +567,49 @@ describe('seller order lifecycle (real Postgres)', () => {
     await other.post('stops/' + next.stops[0].id + '/pickup');
     expect((await other.post('trips/' + next.id + '/release')).statusCode).toBe(409);
   });
+  it('rehearses a single delivery with four separate authenticated accounts', async () => {
+    const order = await placedOrder();
+    const raw = generateOpaqueToken();
+    const seller = { authorization: 'Bearer ' + raw };
+    await db.pool.query(
+      `INSERT INTO device_sessions(user_id,device_id_hash,refresh_hash,expires_at)
+       SELECT seller_user_id,'seller-test',$1,$2 FROM shops`,
+      [hmacSha256Hex(PEPPER,raw), new Date(nowMs + 3600000)],
+    );
+    await db.pool.query(`INSERT INTO shop_members(shop_id,user_id,member_role)
+      SELECT id,seller_user_id,'owner' FROM shops`);
+    const admin = await reviewer();
+    const driver = await courier(1);
+    const getOrder = () => request('/admin/orders/' + order.orderId, 'GET', undefined, admin);
+    const listed = await request('/seller/orders', 'GET', undefined, seller);
+    const shopOrder = listed.json()[0].id;
+    expect((await getOrder()).json().shops[0].id).toBe(shopOrder);
+    expect((await request('/seller/orders', 'GET')).json()).toEqual([]);
+    await tick();
+    expect((await driver.work()).offers).toHaveLength(0);
+    const path = '/seller/orders/' + shopOrder;
+    expect((await request(path + '/accept','POST',{prepMinutes:8},seller)).statusCode).toBe(200);
+    await tick();
+    const offer = (await driver.work()).offers[0];
+    expect((await driver.post('offers/' + offer.id + '/accept')).statusCode).toBe(200);
+    const trip = (await driver.work()).active;
+    expect((await request(path + '/ready','POST',{},seller)).statusCode).toBe(200);
+    expect((await driver.post('stops/' + trip.stops[0].id + '/pickup')).statusCode).toBe(200);
+    const codePath = '/orders/' + order.orderId + '/delivery-code';
+    expect((await request(codePath,'POST',{},seller)).statusCode).toBe(409);
+    const code = (await request(codePath,'POST')).json().code;
+    const deliver = () => driver.post('trips/' + trip.id + '/deliver',{code});
+    expect((await deliver()).statusCode).toBe(200);
+    expect((await deliver()).statusCode).toBe(409);
+    expect((await getOrder()).json()).toMatchObject({
+      id:order.orderId, payment_status:'paid', status:'completed',
+      shops:[{id:shopOrder,status:'delivered'}],
+    });
+    expect((await one("SELECT count(*) FROM inventory_movements WHERE movement_type='commit'")).count).toBe('1');
+    const earnings = await db.pool.query('SELECT driver_id,trip_id FROM driver_earnings');
+    expect(earnings.rows).toEqual([{driver_id:driver.uid, trip_id:trip.id}]);
+  });
+
   it('keeps proof customer-only and completes and credits exactly once', async () => {
     const { o, d, trip, collect } = await assigned();
     const issue = (headers = auth()) =>
@@ -666,6 +709,12 @@ describe('seller order lifecycle (real Postgres)', () => {
     await tick();
     expect(await one('SELECT id FROM trips')).toBeUndefined();
     expect((await request('/seller/orders/'+o.id+'/accept','POST',{prepMinutes:15})).statusCode).toBe(200);
+    const accepted = (await request('/seller/orders')).json()[0];
+    expect(accepted.member_role).toBe('owner');
+    expect(accepted.seller_payable_paise).toBeDefined();
+    expect(accepted.prep_minutes).toBe(15);
+    expect(Date.parse(accepted.accepted_at)).toBe(nowMs);
+    expect(Date.parse(accepted.ready_deadline)).toBe(nowMs + 1200000);
     nowMs+=419999;
     await tick();
     expect(await one('SELECT id FROM trips')).toBeUndefined();
@@ -934,6 +983,19 @@ describe('seller order lifecycle (real Postgres)', () => {
   });
   it('allows staff to accept and mark ready but prevents rejection, cancellation and backwards transitions', async () => {
     const o = await prepare('staff');
+    const profile = await request('/seller/shop');
+    expect(profile.statusCode, profile.body).toBe(200);
+    expect(profile.json()).toEqual({
+      shopId: o.shopId, name: 'Shop', addressText: 'Test', status: 'approved', isOpen: true, memberRole: 'staff',
+    });
+    expect((await app.inject({
+      method: 'PATCH', url: '/seller/shop', headers: auth(), payload: { isOpen: false },
+    })).statusCode).toBe(404);
+    expect((await one('SELECT is_open FROM shops')).is_open).toBe(true);
+    const pending = (await request('/seller/orders')).json()[0];
+    expect(pending.member_role).toBe('staff');
+    expect(pending).not.toHaveProperty('seller_payable_paise');
+    expect(pending.ready_deadline).toBeNull();
     expect(
       (await app.inject({ method: 'GET', url: '/seller/orders', headers: auth() })).json(),
     ).toHaveLength(1);
@@ -952,6 +1014,8 @@ describe('seller order lifecycle (real Postgres)', () => {
   it('rejects access after membership removal', async () => {
     const o = await prepare();
     await db.pool.query('UPDATE shop_members SET is_active=false');
+    expect((await request('/seller/shop')).statusCode).toBe(404);
+    expect((await request('/seller/orders')).json()).toEqual([]);
     expect((await call(o.id, 'accept')).statusCode).toBe(403);
   });
   it('refunds all fees exactly once on competing seller cancellations', async () => {
@@ -1273,6 +1337,45 @@ describe('seller order lifecycle (real Postgres)', () => {
       expect((await readAdmin(path)).statusCode).toBe(403);
     }
   });
+  it('audits category and vehicle limits and rejects stale rule changes', async () => {
+    await prepare();
+    await rootLogin();
+    const url = '/admin/delivery-rules';
+    const rules = (await readAdmin(url)).json();
+    const category = rules.categories.find((c: {name: string}) => c.name.startsWith('Books'));
+    const edit = (path: string, expected: unknown, value: unknown) => app.inject({
+      method: 'PATCH', url: url + path, headers: auth(),
+      payload: {expected, value, reason:'Pilot load check'},
+    });
+    const old = {deliveryClass:'standard', defaultWeightG:500};
+    const next = {deliveryClass:'special', defaultWeightG:null};
+    const path = '/categories/' + category.id;
+    expect((await edit(path,old,next)).statusCode).toBe(200);
+    expect((await edit(path,old,next)).statusCode).toBe(409);
+    expect((await edit('/vehicles/bike',15000,12000)).statusCode).toBe(200);
+    expect((await one("SELECT count(*) FROM audit_logs WHERE action LIKE 'admin.%_changed' AND entity_type IN ('category','vehicle')")).count).toBe('2');
+    nowMs += 300000;
+    expect((await edit('/vehicles/bike',12000,15000)).statusCode).toBe(403);
+  });
+
+  it('holds old orders until a missing weight is supplied and rechecks capacity at acceptance', async () => {
+    const o = await prepare();
+    await db.pool.query('UPDATE orders SET load_snapshot=NULL');
+    await db.pool.query("UPDATE categories SET delivery_class='weight_based',default_weight_g=NULL WHERE slug='pharmacy'");
+    await call(o.id,'accept');
+    await call(o.id,'ready');
+    const d = await courier(1);
+    await tick();
+    expect((await d.work()).offers).toHaveLength(0);
+    await db.pool.query('UPDATE products SET packed_weight_g=7500');
+    await tick();
+    const f = (await d.work()).offers[0];
+    expect(f.bags).toBe(1);
+    await db.pool.query("UPDATE vehicle_config SET max_load_g=14999 WHERE vehicle_type='bike'");
+    expect((await d.post('offers/'+f.id+'/accept')).statusCode).toBe(409);
+    expect((await one('SELECT load_snapshot FROM orders')).load_snapshot.totalGrams).toBe(15000);
+  });
+
   it('requires fresh verification, safe bounds and a matching prior setting', async () => {
     await prepare();
     await rootLogin();

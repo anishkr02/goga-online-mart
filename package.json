@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "api:check": "npm --prefix backend run openapi -- --check",
     "api:sync": "npm --prefix backend run openapi -- --web",
     "typecheck": "tsc --noEmit"
   },

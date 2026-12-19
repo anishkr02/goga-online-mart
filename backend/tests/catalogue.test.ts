@@ -325,6 +325,6 @@ describe('customer catalogue (real Postgres)', () => {
     });
     expect(extra.statusCode).toBe(400);
     expect((await preview([])).statusCode).toBe(400);
-    expect((await preview([{ productId: ids.rice, qty: 100 }])).statusCode).toBe(400);
+    expect((await preview([{ productId: ids.rice, qty: 100 }])).statusCode).toBe(200);
   });
 });

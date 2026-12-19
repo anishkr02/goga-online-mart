@@ -1,8 +1,14 @@
 # NijoMart API for frontend developers
 
-The backend exposes 76 operations at the Stage 5A checkpoint. Use [the backend setup guide](README.md) for PostgreSQL, environment variables and migrations. Use the same Git revision for the backend and generated client.
+Use [the backend setup guide](README.md) for PostgreSQL, environment variables and migrations. Use the same Git revision for the backend and generated client.
 
 Run `npm run api:sync` at the repository root after changing operations. Commit the regenerated web types and route list. The [local web bridge](../CONNECTED.md) omits payment webhooks and removes login tokens from browser responses.
+
+## Check generated web files
+
+Run `npm run api:check` from the repository root after installing backend dependencies. It compares the generated routes and types in memory, ignores CRLF versus LF line endings and exits with a failure on missing or changed files. It does not write files or require a database. Run `npm run api:sync` to fix a mismatch, review the diff and commit the generated files.
+
+The API contract and backend workflow runs on pull requests and pushes to main and anish. Its database tests use a temporary PostgreSQL service. Requiring a green check for merge depends on the repository branch rules.
 
 ## Generate without a database
 

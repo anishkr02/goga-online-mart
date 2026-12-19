@@ -15,7 +15,7 @@ const orderBodySchema = z.object({
   deliveryLat: z.number().finite().min(-90).max(90),
   deliveryLng: z.number().finite().min(-180).max(180),
   items: z
-    .array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(99) }))
+    .array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(2147483647) }))
     .min(1)
     .max(50),
   slotStart: z.string().datetime({ offset: true }).optional(),

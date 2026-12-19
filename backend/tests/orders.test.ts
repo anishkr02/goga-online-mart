@@ -150,6 +150,37 @@ describe('place order (real Postgres)', () => {
     return res.rows[0];
   }
 
+  it('snapshots estimates and rejects changed packed weights before reserving stock', async () => {
+    const {token} = await user();
+    const id = await product((await shop()).id, {category:'books',stock:110});
+    const items = [{productId:id,qty:100}];
+    const first = await quote(token,items);
+    expect(first).toMatchObject({load:{totalGrams:50000,vehicles:['tum_tum'],trips:1}});
+    await db.pool.query('UPDATE products SET packed_weight_g=130 WHERE id=$1',[id]);
+    expect((await order(token,first.quoteId,items)).statusCode).toBe(409);
+    expect((await stockOf(id)).r).toBe(0);
+    const second = await quote(token,items);
+    expect((await order(token,second.quoteId,items)).statusCode).toBe(201);
+    expect((await db.pool.query('SELECT load_snapshot FROM orders')).rows[0].load_snapshot)
+      .toMatchObject({totalGrams:13000,lines:[{estimated:false,grams:130}]});
+  });
+
+  it('quotes extra trips but never collects money for an unsupported split or special load', async () => {
+    const {token} = await user();
+    const id = await product((await shop()).id,{stock:10});
+    const items = [{productId:id,qty:2}];
+    await db.pool.query('UPDATE products SET packed_weight_g=35000 WHERE id=$1',[id]);
+    const split = await quote(token,items);
+    expect(split).toMatchObject({load:{trips:2,checkoutAllowed:false},additionalTripFeePaise:expect.any(Number)});
+    expect((await order(token,split.quoteId,items)).statusCode).toBe(422);
+    await db.pool.query("UPDATE products SET handling='long_load', packed_weight_g=300 WHERE id=$1",[id]);
+    const special = await quote(token,items);
+    expect(special).toMatchObject({load:{status:'manual_review',vehicles:[],checkoutAllowed:false}});
+    expect((await order(token,special.quoteId,items)).statusCode).toBe(422);
+    expect(await count('orders')).toBe(0);
+    expect((await stockOf(id)).r).toBe(0);
+  });
+
   it('saves the money snapshot, commission and stock reservation', async () => {
     const customer = await user();
     const s = await shop();

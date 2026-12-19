@@ -11,6 +11,13 @@ Use the usual bearer session. IDs in seller routes are shop_orders.id. GET /sell
 - GET /seller/fines lists cases for owners and managers. POST /seller/orders/:id/explain takes the same reason body while the case is pending and within 24 hours.
 - POST /admin/shop-orders/:id/exempt takes a reason for a verified incident. It exempts the suborder or waives its existing active strike and pending fine. Review other affected cases manually. POST /admin/shops/:id/reopen is a separate admin action with a shop ID. No deductions or payout changes here.
 
+## Seller dashboard integration
+
+- GET /seller/shop returns memberRole. Owners and managers retain the full profile. A staff-only user receives shopId, name, addressText, status, isOpen and memberRole for an active approved shop. Staff cannot change shop settings or manage stock.
+- GET /seller/orders returns member_role for each shop. Use this per-order role for people with multiple memberships. Staff can accept and mark ready. Hide management controls, reject, cancel and fine actions for staff. Staff responses omit seller_payable_paise.
+- On acceptance send an integer prepMinutes from 0 to 20. For an accepted on-demand order, use ready_deadline from the API for the countdown. accepted_at is the original acceptance time. Reload the list after a decision. Never compute the deadline from placed_at or reset it on refresh.
+- For partial returns and disposal see the recovery section below. Confirm only after reconciling every pending line for the shops covered by the account.
+
 ## Scheduling and money
 
 Send ISO slotStart and slotEnd with a timezone. IST windows run 08–10, 10–12, 12–15:30, 15:30–18 and 18–20. The 60-minute cutoff is inclusive. Migration 10 upgrades the old 120-minute limit to 210 only if unchanged. Restart after changing scheduling settings or allow the settings cache to refresh.

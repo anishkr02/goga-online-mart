@@ -19,7 +19,10 @@ export interface PlaceOrderInput {
   slotEnd?: string;
 }
 
+import { isDeepStrictEqual } from 'node:util';
+
 interface QuoteRow {
+  load_snapshot: unknown;
   mode: CreateQuoteInput['mode'];
   farthest_shop_id: string;
   distance_m: number;
@@ -148,7 +151,7 @@ export class OrderService {
     const quoteRes = await client.query<QuoteRow>(
       `SELECT "mode", "farthest_shop_id", "distance_m", "distance_source", "town_pricing",
               "basket_paise", "delivery_fee_paise", "extra_pickup_fee_paise",
-              "platform_fee_paise", "gst_paise", "cart_hash", "expires_at", "used_by_order_id"
+              "platform_fee_paise", "gst_paise", "cart_hash", "expires_at", "used_by_order_id", load_snapshot
        FROM "delivery_quotes" WHERE "id" = $1 AND "customer_id" = $2 FOR UPDATE`,
       [input.quoteId, customerId],
     );
@@ -184,7 +187,7 @@ export class OrderService {
     // Hold prices and shop status still until this order is saved.
     await client.query(
       `SELECT p."id" FROM "products" p JOIN "shops" s ON s."id" = p."shop_id"
-       WHERE p."id" = ANY($1::uuid[]) ORDER BY p."id" FOR SHARE OF p, s`,
+       JOIN categories c ON c.id=p.category_id WHERE p."id" = ANY($1::uuid[]) ORDER BY p."id" FOR SHARE OF p, s, c`,
       [input.items.map((item) => item.productId)],
     );
     const priced = await this.quotes.price(customerId, cart, client, snapshot, {
@@ -193,6 +196,10 @@ export class OrderService {
       source: quote.distance_source,
       townPricing: quote.town_pricing,
     });
+    if (!isDeepStrictEqual(priced.load, quote.load_snapshot))
+      throw new HttpError(409, 'Delivery requirements changed, request a new quote');
+    if (!priced.load.checkoutAllowed)
+      throw new HttpError(422, 'Delivery arrangement required before payment');
     if (
       priced.itemsTotalPaise !== Number(quote.basket_paise) ||
       priced.deliveryFeePaise !== Number(quote.delivery_fee_paise) ||
@@ -210,8 +217,8 @@ export class OrderService {
           "delivery_lng", "zone_id", "quote_id", "rule_version", "distance_m", "town_pricing",
           "items_total_paise", "platform_fee_paise", "delivery_fee_paise",
           "extra_pickup_fee_paise", "gst_paise", "total_payable_paise",
-          "slot_start", "slot_end", "idempotency_key")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+          "slot_start", "slot_end", "idempotency_key", load_snapshot)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
        RETURNING "id", "order_no", "quote_id", "status", "payment_status", "total_payable_paise"`,
       [
         customerId,
@@ -234,6 +241,7 @@ export class OrderService {
         slot.start,
         slot.end,
         idempotencyKey,
+        priced.load,
       ],
     );
     const order = orderRes.rows[0]!;

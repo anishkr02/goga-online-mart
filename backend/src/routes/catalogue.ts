@@ -40,7 +40,7 @@ const idParams = z.object({ id });
 const previewBody = z
   .object({
     items: z
-      .array(z.object({ productId: id, qty: z.number().int().min(1).max(99) }).strict())
+      .array(z.object({ productId: id, qty: z.number().int().min(1).max(2147483647) }).strict())
       .min(1)
       .max(50),
   })
