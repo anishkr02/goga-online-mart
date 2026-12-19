@@ -2000,6 +2000,54 @@ head?: never;
 patch?: never;
 trace?: never;
 };
+"/driver/trips/{id}/problems": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getDriverTripsByIdProblems"];
+put?: never;
+post: operations["postDriverTripsByIdProblems"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/problem-reports": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get: operations["getAdminProblemReports"];
+put?: never;
+post?: never;
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/admin/problem-reports/{id}/resolve": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAdminProblemReportsByIdResolve"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7588,6 +7636,166 @@ used: number;
 resetsAt: string;
 };
 counted: boolean;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getDriverTripsByIdProblems: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+reports: {
+id: string;
+category: "vehicle_breakdown" | "accident_medical" | "wrong_shop_location" | "shop_closed" | "shop_refusing_handover" | "excessive_prep_delay" | "customer_unreachable" | "incorrect_address" | "unsafe_conditions" | "other";
+note: string | null;
+urgent: boolean;
+status: "open" | "resolved" | "dismissed";
+createdAt: string;
+resolvedAt: string | null;
+}[];
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postDriverTripsByIdProblems: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+category: "other";
+note: string;
+} | {
+category: "vehicle_breakdown" | "accident_medical" | "wrong_shop_location" | "shop_closed" | "shop_refusing_handover" | "excessive_prep_delay" | "customer_unreachable" | "incorrect_address" | "unsafe_conditions";
+note?: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+status: "open" | "resolved" | "dismissed";
+urgent: boolean;
+createdAt: string;
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+getAdminProblemReports: {
+parameters: {
+query?: {
+limit?: number;
+offset?: number;
+status?: "open" | "resolved" | "dismissed";
+};
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody?: never;
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+reports: {
+id: string;
+tripId: string;
+driverId: string;
+orderId: string | null;
+tripStatus: string;
+category: "vehicle_breakdown" | "accident_medical" | "wrong_shop_location" | "shop_closed" | "shop_refusing_handover" | "excessive_prep_delay" | "customer_unreachable" | "incorrect_address" | "unsafe_conditions" | "other";
+note: string | null;
+urgent: boolean;
+status: "open" | "resolved" | "dismissed";
+createdAt: string;
+}[];
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+403: components["responses"]["Error403"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAdminProblemReportsByIdResolve: {
+parameters: {
+query?: never;
+header?: never;
+path: {
+id: string;
+};
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+status: "resolved" | "dismissed";
+note: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+id: string;
+status: "resolved" | "dismissed";
+note: string;
 };
 };
 };

@@ -1,4 +1,5 @@
 import { releaseBody } from '../src/routes/emergency.js';
+import { problemBody, resolveBody, reportsQuery, problemCategories } from '../src/routes/problems.js';
 import {evidence} from '../src/services/recovery.js';
 import * as acct from '../src/routes/accounts.js';
 import { locationSchema } from '../src/routes/availability.js';
@@ -1046,3 +1047,14 @@ route('get /admin/dispatch/{id}/emergency-release','Check pre-pickup eligibility
 route('post /admin/dispatch/{id}/emergency-release','Release before pickup with an explicit audited decision',ops,
   obj({id,driverId:id,reason:str,verified:bool,decision:z.enum(['exempt','override','standard']),overrideReason:str.optional(),before:allowance,counted:bool}),
   {body:releaseBody});
+
+const problemStatus = z.enum(['open','resolved','dismissed']);
+route('post /driver/trips/{id}/problems','Report a problem on an assigned or active trip; this never releases the driver',driverSession,
+  obj({id,status:problemStatus,urgent:bool,createdAt:time}),{body:problemBody,errors:[404,409]});
+route('get /driver/trips/{id}/problems','List this driver\'s problem reports for the trip',driverSession,
+  obj({reports:list(obj({id,category:z.enum(problemCategories),note:nullable,urgent:bool,status:problemStatus,createdAt:time,resolvedAt:maybeTime}))}));
+route('get /admin/problem-reports','Review driver problem reports, urgent first',ops,
+  obj({reports:list(obj({id,tripId:id,driverId:id,orderId:id.nullable(),tripStatus:str,category:z.enum(problemCategories),note:nullable,urgent:bool,status:problemStatus,createdAt:time}))}),
+  {query:reportsQuery});
+route('post /admin/problem-reports/{id}/resolve','Resolve or dismiss a report with an audited note',ops,
+  obj({id,status:z.enum(['resolved','dismissed']),note:str}),{body:resolveBody,errors:[409]});

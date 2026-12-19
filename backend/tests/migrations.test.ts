@@ -34,7 +34,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     ).toBe('nijomart_test');
   });
 
-  it('applies migrations 1 to 21 on a fresh DB, verifies 62 public tables, and passes all SQL test suites', async () => {
+  it('applies migrations 1 to 22 on a fresh DB, verifies 63 public tables, and passes all SQL test suites', async () => {
     db = await createScratchDatabase(false);
 
     const firstRun = await runMigrations(db.pool, MIGRATIONS_DIR);
@@ -60,6 +60,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261218_000019_delivery_recovery.sql',
       '20261218_000020_delivery_loads.sql',
       '20261219_000021_emergency_release.sql',
+      '20261219_000022_driver_problems.sql',
     ]);
     expect(firstRun.skipped).toEqual([]);
 
@@ -88,15 +89,16 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261218_000019_delivery_recovery.sql',
       '20261218_000020_delivery_loads.sql',
       '20261219_000021_emergency_release.sql',
+      '20261219_000022_driver_problems.sql',
     ]);
 
-    // 45 V1 tables + email_tokens + 6 from migration 4 + shop_fines + 3 admin tables + 5 account tables + delivery_returns = 62 public domain tables (plus schema_migrations with RLS enabled)
+    // 45 V1 tables + email_tokens + 6 from migration 4 + shop_fines + 3 admin tables + 5 account tables + delivery_returns + driver_problem_reports = 63 public domain tables (plus schema_migrations with RLS enabled)
     const tableCountRes = await db.pool.query<{ cnt: number }>(
       `SELECT count(*)::int AS "cnt"
        FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`,
     );
-    expect(tableCountRes.rows[0]?.cnt).toBe(62);
+    expect(tableCountRes.rows[0]?.cnt).toBe(63);
 
     // Run V1 fee reference & schema self-tests
     const feeTestSql = await fs.readFile(FEE_TESTS_SQL_PATH, 'utf8');
