@@ -600,6 +600,21 @@ describe('seller order lifecycle (real Postgres)', () => {
     const row=await one("SELECT cancel_counts_against_driver,emergency_decision FROM trips WHERE status='cancelled'");
     expect(row).toMatchObject({cancel_counts_against_driver:true,emergency_decision:'standard'});
   });
+  it('keeps the original order on a problem report after emergency redispatch', async () => {
+    const {trip,d,o}=await assigned();
+    const admin=await operationsUser();
+    const report=await request('/driver/trips/'+trip.id+'/problems','POST',
+      {category:'wrong_shop_location'},d.headers);
+    expect(report.statusCode,report.body).toBe(200);
+    const release=await request('/admin/dispatch/'+trip.id+'/emergency-release','POST',
+      {driverId:d.uid,verified:true,decision:'exempt',reason:'Shop address confirmed incorrect'},admin);
+    expect(release.statusCode,release.body).toBe(200);
+    const queue=await request('/admin/problem-reports','GET',undefined,admin);
+    expect(queue.json().reports).toMatchObject([{
+      id:report.json().id,tripId:trip.id,driverId:d.uid,orderId:o.orderId,
+      tripStatus:'cancelled',status:'open'
+    }]);
+  });
   it('driver problem reports are validated, private, urgent-first and never release the driver',async()=>{
     const {trip,d}=await assigned();
     const other=await courier(2);
