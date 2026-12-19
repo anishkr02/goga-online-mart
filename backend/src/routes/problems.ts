@@ -66,7 +66,8 @@ export function registerProblems(app: FastifyInstance, pool: Pool, pepper: strin
     return {
       reports: (await pool.query(
         `SELECT r.id,r.trip_id AS "tripId",r.driver_id AS "driverId",
-           (SELECT order_id FROM deliveries WHERE trip_id=t.id ORDER BY id LIMIT 1) AS "orderId",
+           (SELECT d.order_id FROM trip_stops s JOIN deliveries d ON d.id=s.delivery_id
+            WHERE s.trip_id=t.id ORDER BY s.seq LIMIT 1) AS "orderId",
            t.status AS "tripStatus",r.category,r.note,r.urgent,r.status,r.created_at AS "createdAt"
          FROM driver_problem_reports r JOIN trips t ON t.id=r.trip_id WHERE r.status=$3
          ORDER BY r.urgent DESC,r.created_at,r.id LIMIT $1 OFFSET $2`, [limit, offset, status])).rows
