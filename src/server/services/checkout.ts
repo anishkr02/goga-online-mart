@@ -304,6 +304,12 @@ export async function confirmUpiPayment(params: {
   const admin = createAdminSupabaseClient();
   if (!admin) throw new Error("Admin Supabase client unavailable");
 
+  if (!isPaymentGatewayConfigured()) {
+    // Without a gateway nothing proves the customer paid. Only a private demo may skip that proof.
+    if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_PAYMENT_CONFIRMATION !== "true") {
+      throw new Error("Payment confirmation is unavailable until a payment gateway is configured.");
+    }
+  }
   if (isPaymentGatewayConfigured()) {
     const secret = process.env.RAZORPAY_KEY_SECRET || "";
     if (!params.gatewayOrderId || !params.gatewayPaymentId || !params.gatewaySignature) {
