@@ -2870,7 +2870,7 @@ shopId?: string;
 categoryId?: string;
 q?: string;
 sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "name";
-inStock?: "true" | "false" | "1" | "0";
+inStock?: "0" | "1" | "true" | "false";
 };
 header?: never;
 path?: never;
@@ -5271,7 +5271,7 @@ created_at: string;
 getAdminReportsDaily: {
 parameters: {
 query: {
-date: string;
+date: string & (string);
 };
 header?: never;
 path?: never;
