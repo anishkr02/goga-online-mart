@@ -13,12 +13,13 @@ async function bikeSettings(): Promise<PairScenario['config']> {
   try {
     const { rows: [bike] } = await pool.query(`
       SELECT max_load_g, avg_speed_kmph::float8 AS speed, default_bag_units AS capacity, max_trip_m AS range_m,
-        (SELECT jsonb_object_agg(key, value) FROM settings WHERE key LIKE 'batch.%') AS limits
+        (SELECT jsonb_object_agg(key, value) FROM settings WHERE key LIKE 'batch.%' OR key='dispatch.preview_max_orders') AS limits
       FROM vehicle_config WHERE vehicle_type = 'bike'`);
     if (!bike?.limits) throw new Error('Missing bike or batch settings');
     return {
       speedKmh: bike.speed, capacity: bike.capacity, maxMeters: bike.range_m,
-      maxOrders: bike.limits['batch.max_orders'], bagMinutes: bike.limits['batch.max_minutes_in_bag'],
+      maxOrders: Math.min(bike.limits['dispatch.preview_max_orders'], bike.limits['batch.max_orders']),
+      bagMinutes: bike.limits['batch.max_minutes_in_bag'],
       detourMinutes: bike.limits['batch.max_detour_minutes'],
       distanceFactor: bike.limits['batch.straight_line_factor'], occupied: 0, occupiedG: 0, maxLoadG: bike.max_load_g, serviceSeconds: 60,
     };

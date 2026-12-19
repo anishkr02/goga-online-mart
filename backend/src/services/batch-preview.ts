@@ -13,7 +13,8 @@ const order = z.object({
 });
 const positive = z.number().int().positive().safe();
 const config = z.object({
-  maxOrders: positive, bagMinutes: positive, detourMinutes: z.number().int().nonnegative(),
+  // A larger legacy ceiling must never expand the pilot beyond two.
+  maxOrders: positive.transform(value => Math.min(value, 2)), bagMinutes: positive, detourMinutes: z.number().int().nonnegative(),
   distanceFactor: z.number().finite().min(1), speedKmh: z.number().finite().positive(),
   maxMeters: positive.nullable(), capacity: positive, occupied: z.number().int().nonnegative(),
   maxLoadG: positive, occupiedG: z.number().int().nonnegative().safe(),
