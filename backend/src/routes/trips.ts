@@ -29,7 +29,7 @@ export function registerTrips(
   registerProblems(app,pool,pepper,clock);
   const driver = { preHandler: createRequireRole(pool, pepper, ['driver'], clock) };
   app.post('/driver/stops/:id/arrive',driver,async req=>tripAction(pool,req.auth!,params.parse(req.params).id,'shop-arrival',clock));
-  for(const action of ['check-in','arrive','unavailable'] as const)
+  for(const action of ['check-in','arrive','unavailable','refused'] as const)
    app.post('/driver/trips/:id/'+action,driver,async req=>tripAction(pool,req.auth!,params.parse(req.params).id,action,clock));
   app.post('/driver/trips/:id/release', driver, async (req) =>
     transaction(pool, async (c) => {
