@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput } from "@/components/forms/GuidedInput";
 
 import React, { use, useState, useEffect } from "react";
 import Link from "next/link";
@@ -236,16 +237,14 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
 
               {order.status === "picked_up" && (
                 <div className="flex items-center gap-2 w-full pt-1">
-                  <input
-                    type="text"
-                    maxLength={4}
-                    placeholder="Enter 4-digit customer OTP"
+                  <div><GuidedInput digits={4} required aria-label="Delivery OTP"
+                    hint="Enter the customer’s 4-digit delivery OTP." placeholder="0000"
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value)}
                     className="p-1.5 text-xs rounded border border-forest-800/30 w-44 font-mono font-bold"
-                  />
+                  /></div>
                   <button
-                    onClick={handleVerifyOtp}
+                    disabled={otpInput.length !== 4} onClick={handleVerifyOtp}
                     className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 text-xs"
                   >
                     Driver: Verify OTP & Complete

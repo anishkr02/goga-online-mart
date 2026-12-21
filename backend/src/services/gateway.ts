@@ -46,6 +46,7 @@ export interface PaymentGateway {
   verifySignature(rawBody: Buffer, signature: string, timestamp?: string): boolean;
   parseEvent(rawBody: Buffer): GatewayEvent;
   fetchStatus(gatewayOrderId: string): Promise<GatewayStatus>;
+  checkRefund?(request: RefundRequest): Promise<RefundResult>;
   refund(request: RefundRequest): Promise<RefundResult>;
 }
 
@@ -95,9 +96,17 @@ export class MockGateway implements PaymentGateway {
     return this.statuses.get(gatewayOrderId) ?? { status: 'pending' };
   }
 
+  private outcomes = new Map<string,RefundResult>();
+  async checkRefund(request: RefundRequest) {
+    const result=this.outcomes.get(request.refundId);
+    if(!result) throw new Error('Unknown refund');
+    return result;
+  }
   async refund(request: RefundRequest): Promise<RefundResult> {
     this.refunds.set(request.refundId, request);
-    return { gatewayRefundId: `mockrf_${request.refundId}`, status: this.refundOutcome };
+    const result={gatewayRefundId:'mockrf_'+request.refundId,status:this.refundOutcome};
+    this.outcomes.set(request.refundId,result);
+    return result;
   }
 }
 

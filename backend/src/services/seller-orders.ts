@@ -1,3 +1,4 @@
+import {depart} from './fulfilment.js';
 import { checkShopDecision } from './shop-review-policy.js';
 import type { Pool, PoolClient } from 'pg';
 import { HttpError } from '../errors.js';
@@ -16,6 +17,7 @@ type Row = {
   mode: 'window' | 'on_demand';
   slot_start: Date | null;
   placed_at: Date;
+  accepted_at: Date | null;
   failure_exemption: string | null;
   window_moved: boolean;
 };
@@ -55,15 +57,21 @@ export class SellerOrders {
   async list(actor: string) {
     const q = await this.pool.query(
       `SELECT so.id,so.shop_id,so.status,so.items_total_paise,so.seller_payable_paise,
+ m.member_role,so.accepted_at,so.prep_minutes,
+ CASE WHEN o.mode='on_demand' AND so.status='accepted'
+      THEN coalesce(so.accepted_at,o.placed_at) + interval '20 minutes' END AS ready_deadline,
  o.order_no,o.mode,o.slot_start,o.slot_end,o.placed_at,o.window_moved,
  (SELECT json_agg(json_build_object('name',name_snapshot,'qty',qty,'unitPricePaise',unit_price_paise))
- FROM order_items WHERE shop_order_id=so.id) items
+ FROM order_items WHERE shop_order_id=so.id AND (NOT perishable OR NOT EXISTS(
+ SELECT FROM deliveries WHERE order_id=o.id AND attempt_no=2))) items
  FROM shop_orders so JOIN orders o ON o.id=so.order_id JOIN shop_members m ON m.shop_id=so.shop_id
  WHERE m.user_id=$1 AND m.is_active AND o.status='placed' AND o.payment_status IN ('paid','partially_refunded')
  AND so.status IN ('awaiting_shop','accepted','ready_for_pickup') ORDER BY o.placed_at,so.id`,
       [actor],
     );
-    return q.rows;
+    return q.rows.map(({ seller_payable_paise, ...order }) =>
+      order.member_role === 'staff' ? order : { ...order, seller_payable_paise },
+    );
   }
   async exempt(actor: string, id: string, reason: string) {
     const { days } = await this.policy();
@@ -134,7 +142,7 @@ export class SellerOrders {
       on_demand: await n('seller.on_demand_fine_paise'),
     };
   }
-  async change(actor: string | null, id: string, action: Action, reason?: string) {
+  async change(actor: string | null, id: string, action: Action, reason?: string, prepMinutes = 0) {
     const p = await this.policy();
     const result = await this.tx(async (c) => {
       // Serialize against customer cancellation and the other shops on this order.
@@ -146,11 +154,13 @@ export class SellerOrders {
       if (!order.rowCount) throw new HttpError(404, 'Active order not found');
       const r = (
         await c.query<Row>(
-          `SELECT so.failure_exemption,so.id,so.order_id,so.shop_id,so.status,so.items_total_paise,o.mode,o.slot_start,o.placed_at,o.window_moved
+          `SELECT so.accepted_at,so.failure_exemption,so.id,so.order_id,so.shop_id,so.status,so.items_total_paise,o.mode,o.slot_start,o.placed_at,o.window_moved
  FROM shop_orders so JOIN orders o ON o.id=so.order_id WHERE so.id=$1 FOR UPDATE OF so`,
           [id],
         )
       ).rows[0]!;
+      if ((await c.query("SELECT FROM deliveries WHERE order_id=$1 AND attempt_no=2",[r.order_id])).rowCount)
+        throw new HttpError(409,'Returned items already reserved for reattempt');
       if (action !== 'timeout') {
         const role = (
           await c.query(
@@ -166,8 +176,8 @@ export class SellerOrders {
       const due =
         r.mode === 'window'
           ? +r.slot_start! + (pending ? 0 : p.grace * 60000)
-          : +r.placed_at + p.timeout * 60000;
-      const expired = (pending || (r.mode === 'window' && r.status === 'accepted')) && +now >= due;
+          : pending ? +r.placed_at + p.timeout * 60000 : +(r.accepted_at ?? r.placed_at) + 1200000;
+      const expired = (pending || r.status === 'accepted') && +now >= due;
       if (action === 'timeout') {
         if (!expired) return { id, status: r.status };
         // Only move a delivery when all remaining shops are unanswered. Never delay a confirmed pickup.
@@ -200,8 +210,8 @@ export class SellerOrders {
           if (r.status !== (action === 'accept' ? 'awaiting_shop' : 'accepted'))
             throw new HttpError(409, 'Invalid order transition');
           await c.query(
-            `UPDATE shop_orders SET status=$2,accepted_at=coalesce(accepted_at,$3),ready_at=$4 WHERE id=$1`,
-            [id, target, now, action === 'ready' ? now : null],
+            `UPDATE shop_orders SET status=$2,accepted_at=coalesce(accepted_at,$3),ready_at=$4,prep_minutes=CASE WHEN accepted_at IS NULL THEN $5 ELSE prep_minutes END WHERE id=$1`,
+            [id, target, now, action === 'ready' ? now : null, prepMinutes],
           );
           await audit(c, actor, id, 'seller.' + action);
           return { id, status: target };
@@ -213,7 +223,13 @@ export class SellerOrders {
         id,
         reason,
       ]);
+      if (r.mode === 'on_demand') {
+        await c.query('UPDATE orders SET last_shop_removed_at=$2 WHERE id=$1', [r.order_id,now]);
+      }
+      await c.query(`DELETE FROM trip_stops s USING deliveries d WHERE d.trip_id=s.trip_id
+        AND s.shop_order_id=$1 AND s.completed_at IS NULL`,[id]);
       await releaseOrderStock(c, r.order_id, id);
+      await depart(c,r.order_id);
       const last = await c.query(
         `UPDATE orders SET status='cancelled',cancelled_at=$2,cancel_reason='All shops rejected'
  WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM shop_orders WHERE order_id=$1 AND status NOT IN ('rejected','cancelled'))`,
@@ -280,6 +296,7 @@ export class SellerOrders {
       `SELECT so.id FROM shop_orders so JOIN orders o ON o.id=so.order_id
  WHERE o.status='placed' AND o.payment_status IN ('paid','partially_refunded') AND (
  (so.status='awaiting_shop' AND CASE WHEN o.mode='window' THEN o.slot_start ELSE o.placed_at+$2*interval '1 minute' END <= $1)
+ OR (so.status='accepted' AND o.mode='on_demand' AND coalesce(so.accepted_at,o.placed_at)+interval '20 minutes'<=$1)
  OR (so.status='accepted' AND o.mode='window' AND o.slot_start+$3*interval '1 minute'<=$1)) ORDER BY o.placed_at`,
       [new Date(this.clock()), p.timeout, p.grace],
     );

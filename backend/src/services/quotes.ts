@@ -1,3 +1,4 @@
+import { planLoad, type LoadProduct } from './delivery-load.js';
 import crypto from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -39,7 +40,7 @@ export interface CreateQuoteInput {
   items: QuoteItemInput[];
 }
 
-interface ProductRow {
+interface ProductRow extends LoadProduct {
   id: string;
   shop_id: string;
   shop_lat: number;
@@ -115,9 +116,9 @@ export class QuoteService {
           "delivery_lat", "delivery_lng", "zone_id", "distance_m",
           "distance_source", "town_pricing", "delivery_fee_paise",
           "extra_pickup_fee_paise", "platform_fee_paise", "gst_paise",
-          "basket_paise", "rule_version", "cart_hash", "expires_at")
+          "basket_paise", "rule_version", "cart_hash", "expires_at", load_snapshot)
        VALUES ($1, $2, $3::uuid[], $4, $5, $6, $7, $8, $9, $10,
-               $11, $12, $13, $14, $15, $16, $17, $18)
+               $11, $12, $13, $14, $15, $16, $17, $18, $19)
        RETURNING "id"`,
       [
         customerId,
@@ -138,10 +139,13 @@ export class QuoteService {
         snapshot.pricingRules.version,
         hashCart(input),
         expiresAt,
+        priced.load,
       ],
     );
 
     return {
+      load: priced.load,
+      additionalTripFeePaise: priced.additionalTripFeePaise,
       quoteId: quoteRes.rows[0]!.id,
       expiresAt: expiresAt.toISOString(),
       mode: input.mode,
@@ -176,6 +180,7 @@ export class QuoteService {
       `SELECT p."id", p."shop_id", s."lat" AS "shop_lat", s."lng" AS "shop_lng",
               s."seller_user_id", p."name", p."price_paise", p."mrp_paise",
               p."is_hot_food" AS "product_hot_food", c."is_hot_food" AS "category_hot_food",
+              p.packed_weight_g, p.handling, c.delivery_class, c.default_weight_g,
               p."is_perishable", p."is_active", p."is_available",
               s."is_active" AS "shop_active", s."is_open" AS "shop_open",
               s."onboarding_status", p."category_id", c."commission_bp",
@@ -296,7 +301,7 @@ export class QuoteService {
         ? customerZone.max_distance_window_m
         : customerZone.max_distance_on_demand_m;
     if (farthest.meters > maxDistance) {
-      throw new HttpError(422, 'Unable to quote this cart');
+      throw new HttpError(422, 'One or more shops are too far from this delivery pin. Check your pin or choose a closer shop.');
     }
 
     let itemsTotalPaise = 0n;
@@ -306,6 +311,13 @@ export class QuoteService {
       itemsTotalPaise +=
         BigInt(dbInteger(product.price_paise, 'price_paise')) * BigInt(item.qty);
     }
+    if (itemsTotalPaise > BigInt(Number.MAX_SAFE_INTEGER)) throw new HttpError(422, 'Basket exceeds numeric range');
+    const lines = input.items.map((item, index) => ({ qty: item.qty, product: validProducts[index]! }));
+    const fleet = await db.query<{vehicle_type: string; max_load_g: number}>(
+      'SELECT vehicle_type, max_load_g FROM vehicle_config WHERE max_load_g IS NOT NULL ORDER BY vehicle_type' +
+      (known ? ' FOR SHARE' : ''),
+    );
+    const load = planLoad(lines, fleet.rows);
     const itemsTotal = dbInteger(itemsTotalPaise.toString(), 'items total');
     const platformFee = platformFeePaise(snapshot.pricingRules.rules, itemsTotal);
     const baseDeliveryFee = deliveryFeePaise(
@@ -317,7 +329,11 @@ export class QuoteService {
     const extraPickupFeeBigInt =
       BigInt(snapshot.pricingRules.rules.extra_pickup_fee_paise) *
       BigInt(shops.length - 1);
-    const deliveryFeeBigInt = BigInt(baseDeliveryFee) + extraPickupFeeBigInt;
+    // Provisional split estimate only. Never charge before split fulfilment is available.
+    const additionalTripFeePaise = load.trips === null ? null : (load.trips - 1) * baseDeliveryFee;
+    const deliveryFeeBigInt = BigInt(baseDeliveryFee) + extraPickupFeeBigInt + BigInt(additionalTripFeePaise ?? 0);
+    if (deliveryFeeBigInt + itemsTotalPaise > BigInt(Number.MAX_SAFE_INTEGER))
+      throw new HttpError(422, 'Quote exceeds numeric range');
     const extraPickupFee = Number(extraPickupFeeBigInt);
     const deliveryFee = Number(deliveryFeeBigInt);
     if (!Number.isSafeInteger(extraPickupFee)) {
@@ -335,7 +351,7 @@ export class QuoteService {
       gst,
     });
     return {
-      lines: input.items.map((item, index) => ({ qty: item.qty, product: validProducts[index]! })),
+      lines, load, additionalTripFeePaise,
       shopIds: shops.map((shop) => shop.id),
       hasHotFood,
       farthestShopId: farthest.shopId,

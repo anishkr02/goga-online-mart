@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { operations, security, treeNode, type Operation } from './operations.js';
-import { editable } from '../src/routes/admin-reporting.js';
+import { editable, fleetType } from '../src/routes/admin-reporting.js';
 
 type Schema = {
   type?: string | string[];
@@ -21,12 +20,13 @@ type Schema = {
   [key: string]: unknown;
 };
 function schema(input: z.ZodTypeAny): Schema {
-  const { $schema, ...result } = zodToJsonSchema(input, {
-    $refStrategy: 'none',
-    target: 'jsonSchema7',
-    dateStrategy: 'format:date-time',
-  });
-  return result as Schema;
+  const { $schema, ...result } = z.toJSONSchema(input, {
+    target: 'draft-7',
+    io: 'input',
+    reused: 'inline',
+    unrepresentable: 'any',
+  }) as Schema;
+  return result;
 }
 const samples: Record<string, unknown> = {
   expiresInSeconds: 300,
@@ -144,7 +144,7 @@ function parameter(name: string, location: string, s: Schema, required: boolean)
 function operation(o: Operation) {
   const { method, path, access } = o;
   const parameters = Array.from(path.matchAll(/\{(\w+)\}/g), (m) =>
-    parameter(m[1]!, 'path', schema(m[1] === 'key' ? editable : z.string().uuid()), true),
+    parameter(m[1]!, 'path', schema(m[1] === 'key' ? editable : m[1] === 'vehicleType' ? fleetType : z.string().uuid()), true),
   );
   if (o.query) {
     const query = schema(o.query);
@@ -200,7 +200,7 @@ function operation(o: Operation) {
     description: [access + '.', o.note].filter(Boolean).join(' '),
     security: securityRequirements,
     parameters,
-    ...(body ? { requestBody: { required: true, content: content(body, o.example) } } : {}),
+    ...(body ? { requestBody: { required: path !== '/seller/orders/{id}/accept', content: content(body, o.example) } } : {}),
     responses,
   };
 }

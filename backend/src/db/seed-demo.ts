@@ -98,9 +98,11 @@ async function seed() {
         );
         for (const [label, slug, unit, price, quantity] of s.items) {
           const p = await c.query(
-            `INSERT INTO products(shop_id,category_id,name,unit_label,price_paise)
- SELECT $1,id,$2,$3,$4 FROM categories WHERE slug=$5 RETURNING id`,
-            [shop, label, unit, price, slug],
+            `INSERT INTO products(shop_id,category_id,name,unit_label,price_paise,packed_weight_g)
+ SELECT $1,id,$2,$3,$4,$6 FROM categories WHERE slug=$5 RETURNING id`,
+            [shop, label, unit, price, slug, new Map<string,number>([
+              ['1 kg',1020],['250 g',260],['1 L',1000],['500 g',510],
+            ]).get(unit) ?? null],
           );
           if (!p.rowCount) throw Error('Missing category ' + slug);
           const product = p.rows[0].id;

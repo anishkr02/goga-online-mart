@@ -12,14 +12,14 @@ export interface Pin {
 }
 
 // A shop or product is public only while its shop is approved, active and not paused.
-const SHOP_VISIBLE = `s."onboarding_status" = 'approved' AND s."is_active" = true
+export const SHOP_VISIBLE = `s."onboarding_status" = 'approved' AND s."is_active" = true
   AND s."failure_paused_at" IS NULL`;
 // Perishables are never sold, and a seller can switch a product off.
-const PRODUCT_VISIBLE = `p."is_active" = true AND p."is_available" = true
+export const PRODUCT_VISIBLE = `p."is_active" = true AND p."is_available" = true
   AND p."is_perishable" = false`;
 
 // "In stock" when stock is not tracked. Exact counts never leave the server.
-const STOCK = `CASE WHEN NOT p."track_stock" THEN 'in_stock'
+export const STOCK = `CASE WHEN NOT p."track_stock" THEN 'in_stock'
   WHEN COALESCE(i."quantity_available", 0) <= 0 THEN 'sold_out'
   WHEN i."quantity_available" <= i."low_stock_threshold" THEN 'low'
   ELSE 'in_stock' END`;
@@ -343,6 +343,7 @@ export class CatalogueService {
         shopsWithHotFood.add(product.shop.shopId);
       }
       if (reason === null) itemsTotalPaise += product.pricePaise * item.qty;
+      if (!Number.isSafeInteger(itemsTotalPaise)) throw new HttpError(422, 'Basket exceeds numeric range');
       return {
         productId: item.productId,
         qty: item.qty,

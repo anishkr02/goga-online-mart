@@ -34,7 +34,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     ).toBe('nijomart_test');
   });
 
-  it('applies migrations 1 to 11 on a fresh DB, verifies 56 public tables, and passes all SQL test suites', async () => {
+  it('applies migrations 1 to 24 on a fresh DB, verifies 63 public tables, and passes all SQL test suites', async () => {
     db = await createScratchDatabase(false);
 
     const firstRun = await runMigrations(db.pool, MIGRATIONS_DIR);
@@ -50,6 +50,19 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261215_000009_product_details.sql',
       '20261215_000010_seller_orders.sql',
       '20261216_000011_admin_access.sql',
+      '20261217_000012_driver_availability.sql',
+      '20261217_000013_dispatch.sql',
+      '20261217_000014_driver_followup.sql',
+      '20261217_000015_accounts.sql',
+      '20261217_000016_driver_settlements.sql',
+      '20261217_000017_driver_verification.sql',
+      '20261217_000018_dispatch_windows.sql',
+      '20261218_000019_delivery_recovery.sql',
+      '20261218_000020_delivery_loads.sql',
+      '20261219_000021_emergency_release.sql',
+      '20261219_000022_driver_problems.sql',
+      '20261219_000023_failed_delivery.sql',
+      '20261219_000024_dispatch_pair_cap.sql',
     ]);
     expect(firstRun.skipped).toEqual([]);
 
@@ -68,15 +81,28 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261215_000009_product_details.sql',
       '20261215_000010_seller_orders.sql',
       '20261216_000011_admin_access.sql',
+      '20261217_000012_driver_availability.sql',
+      '20261217_000013_dispatch.sql',
+      '20261217_000014_driver_followup.sql',
+      '20261217_000015_accounts.sql',
+      '20261217_000016_driver_settlements.sql',
+      '20261217_000017_driver_verification.sql',
+      '20261217_000018_dispatch_windows.sql',
+      '20261218_000019_delivery_recovery.sql',
+      '20261218_000020_delivery_loads.sql',
+      '20261219_000021_emergency_release.sql',
+      '20261219_000022_driver_problems.sql',
+      '20261219_000023_failed_delivery.sql',
+      '20261219_000024_dispatch_pair_cap.sql',
     ]);
 
-    // 45 V1 tables + email_tokens + 6 from migration 4 + shop_fines + 3 admin tables = 56 public domain tables (plus schema_migrations with RLS enabled)
+    // 45 V1 tables + email_tokens + 6 from migration 4 + shop_fines + 3 admin tables + 5 account tables + delivery_returns + driver_problem_reports = 63 public domain tables (plus schema_migrations with RLS enabled)
     const tableCountRes = await db.pool.query<{ cnt: number }>(
       `SELECT count(*)::int AS "cnt"
        FROM pg_tables
        WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`,
     );
-    expect(tableCountRes.rows[0]?.cnt).toBe(56);
+    expect(tableCountRes.rows[0]?.cnt).toBe(63);
 
     // Run V1 fee reference & schema self-tests
     const feeTestSql = await fs.readFile(FEE_TESTS_SQL_PATH, 'utf8');

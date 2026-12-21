@@ -94,6 +94,25 @@ describe('seller products, stock and price preview (real Postgres)', () => {
     return res.json();
   }
 
+  it('allows drafts but requires weight on publication and prevents removal while active', async () => {
+    const seller = await approvedSeller();
+    const body = {categoryId: await category('grocery'),name:'Rice bag',pricePaise:30000};
+    const create = (extra:object) => call('POST','/seller/products',seller.token,{...body,...extra});
+    expect((await create({})).statusCode).toBe(400);
+    expect((await create({packedWeightG:0})).statusCode).toBe(400);
+    const draft = await create({isActive:false});
+    expect(draft.statusCode).toBe(201);
+    const patch = (changes:object) => call('PATCH','/seller/products/'+draft.json().productId,seller.token,changes);
+    expect((await patch({isActive:true})).statusCode).toBe(400);
+    expect((await patch({isActive:true,packedWeightG:5100})).json()).toMatchObject({
+      packedWeightG:5100,deliveryClass:'weight_based',
+    });
+    expect((await patch({packedWeightG:null})).statusCode).toBe(400);
+    await db.pool.query("UPDATE categories SET delivery_class='special' WHERE slug='grocery'");
+    expect((await create({packedWeightG:300})).statusCode).toBe(400);
+    expect((await create({packedWeightG:300,handling:'fragile'})).statusCode).toBe(201);
+  });
+
   it('shows commission and what the seller receives, per category (fixed numbers)', async () => {
     const seller = await approvedSeller();
     const fashion = await addProduct(seller.token, 'fashion');

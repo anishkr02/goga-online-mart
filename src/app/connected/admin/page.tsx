@@ -1,5 +1,8 @@
 "use client";
-import { useState } from "react";
+import {DriverReviews,Destinations} from "./reviews";
+import { Settlements } from "./settlements";
+import { GuidedInput } from "@/components/forms/GuidedInput";
+import { useEffect, useState } from "react";
 import { api, read, ApiError } from "@/lib/nijomart/client";
 import { Login, useDevice, useLoad, useAction, form, field, Notice } from "../shared";
 
@@ -27,11 +30,19 @@ function Credentials({ reauth = false, done }: { reauth?: boolean; done: () => v
       <h2>{reauth ? "Verify again" : "Admin sign in"}</h2>
       <label>
         Admin email
-        <input type="email" name="email" autoComplete="username" required />
+        <GuidedInput
+          maxLength={254}
+          hint="Use the email from your invitation, like name@example.com."
+          type="email"
+          name="email"
+          autoComplete="username"
+          required
+        />
       </label>
       <label>
         Password
-        <input
+        <GuidedInput
+          hint="Use 12–128 characters."
           type="password"
           name="password"
           autoComplete="current-password"
@@ -42,12 +53,12 @@ function Credentials({ reauth = false, done }: { reauth?: boolean; done: () => v
       </label>
       <label>
         Authenticator code
-        <input
+        <GuidedInput
           name="code"
+          digits={6}
           required
-          inputMode="numeric"
-          pattern="[0-9]{6}"
           autoComplete="one-time-code"
+          hint="Enter the current 6 digits from your authenticator app, including any leading zero."
         />
       </label>
       <Notice text={task.error} />
@@ -98,13 +109,14 @@ function Enrollment() {
                 }}
               >
                 <p>
-                  Enter this private key manually in your authenticator. Keep the page open until
-                  activation.
+                  In your authenticator app, add a time-based account using this private key. Keep
+                  this page open and the key private. The code changes every 30 seconds.
                 </p>
                 <code>{pending.secret}</code>
                 <label>
                   New admin password
-                  <input
+                  <GuidedInput
+                    hint="Use 12–128 characters."
                     name="password"
                     type="password"
                     minLength={12}
@@ -114,8 +126,14 @@ function Enrollment() {
                   />
                 </label>
                 <label>
-                  First code
-                  <input name="code" inputMode="numeric" pattern="[0-9]{6}" required />
+                  First authenticator code
+                  <GuidedInput
+                    name="code"
+                    digits={6}
+                    required
+                    autoComplete="one-time-code"
+                    hint="Enter the current 6 digits from your authenticator app, including any leading zero."
+                  />
                 </label>
                 <button disabled={task.busy}>Activate account</button>
               </form>
@@ -132,7 +150,16 @@ function Enrollment() {
               >
                 <label>
                   Invitation token
-                  <input name="token" type="password" autoComplete="off" required />
+                  <GuidedInput
+                    pattern="[A-Za-z0-9_\x2D]{43}"
+                    minLength={43}
+                    maxLength={43}
+                    hint="Paste the 43-character token from your admin invitation."
+                    name="token"
+                    type="password"
+                    autoComplete="off"
+                    required
+                  />
                 </label>
                 <button disabled={task.busy}>Set up authenticator</button>
               </form>
@@ -196,7 +223,8 @@ function ShopReview({ done }: { done: () => void }) {
                 <input
                   aria-label="Reason for rejection"
                   name="reason"
-                  placeholder="Reason for rejection"
+                  placeholder="Reason for rejection (5–500 characters)"
+                  maxLength={500}
                   required
                   minLength={5}
                 />
@@ -252,6 +280,7 @@ function Dashboard({ canReview }: { canReview: boolean }) {
             ),
         )}
       </div>
+      {canReview && <Dispatch />}
       {canReview && <ShopReview done={result.refresh} />}
     </div>
   );
@@ -307,9 +336,123 @@ export default function Admin() {
               <Credentials reauth done={me.refresh} />
             </details>
             <Dashboard canReview={roles.includes("super") || roles.includes("operations")} />
+            {(roles.includes("super") || roles.includes("operations")) && <DriverReviews/>}
+            {(roles.includes("super") || roles.includes("finance")) && <Destinations/>}
+            {(roles.includes("super") || roles.includes("finance")) && <Settlements />}
+            {(roles.includes("super")||roles.includes("operations")||roles.includes("support")) && <SupportQueue/>}
           </>
         )
       )}
     </div>
   );
+}
+
+function AssignDriver({ id, done }: { id: string; done: () => void }) {
+  const params = { path: { id } };
+  const task = useAction();
+  const { value, error, refresh } = useLoad(id, () =>
+    read(api.GET("/admin/dispatch/{id}/drivers", { params })),
+  );
+  return (
+    <section className="stack">
+      <div className="line spread">
+        <strong>Eligible drivers</strong>
+        <button className="quiet" onClick={refresh}>Refresh list</button>
+      </div>
+      <Notice text={task.error || error} />
+      {value?.length === 0 && <p>No eligible drivers online. Refresh or offer again.</p>}
+      {value?.map((d) => (
+        <div className="line spread" key={d.id}>
+          <span>{d.name || "Driver"} · {d.id.slice(0, 8)} · {d.metres} m to pickup</span>
+          <button
+            disabled={task.busy}
+            onClick={() => {
+              if (!confirm("Assign this trip to " + (d.name || d.id) + "?")) return;
+              void task.run(async () => {
+                try {
+                  await read(api.POST("/admin/dispatch/{id}/assign", {
+                    params, body: { driverId: d.id },
+                  }));
+                } finally {
+                  done();
+                  refresh();
+                }
+              });
+            }}
+          >
+            Assign driver
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Dispatch() {
+  const [selected, select] = useState("");
+  const { value, error, refresh } = useLoad("dispatch", () => read(api.GET("/admin/dispatch")));
+  const task = useAction();
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 10000);
+    return () => clearInterval(t);
+  }, [refresh]);
+  return (
+    <section className="panel stack">
+      <div className="line spread">
+        <h2>Live dispatch</h2>
+        <button className="quiet" onClick={refresh}>
+          Refresh trips
+        </button>
+      </div>
+      <Notice text={error || task.error} />
+      {value?.length === 0 && <p>No open trips</p>}
+      {value?.map((t) => (
+        <div key={t.id} className="stack">
+          <strong>
+            {t.escalatedAt ? "No driver accepted" : t.status.replace("_", " ")} · Round {t.round}
+          </strong>
+          <small>Order {t.orderId}</small>
+          {t.driverId && <small>Driver {t.driverId}</small>}
+          {t.escalatedAt && (
+            <>
+              <button className="quiet" onClick={() => select(selected === t.id ? "" : t.id)}>
+                {selected === t.id ? "Hide drivers" : "Choose a driver"}
+              </button>
+              {selected === t.id && <AssignDriver id={t.id} done={refresh} />}
+            </>
+          )}
+          {t.escalatedAt && (
+            <button
+              disabled={task.busy}
+              onClick={() =>
+                task.run(async () => {
+                  await read(
+                    api.POST("/admin/dispatch/{id}/retry", { params: { path: { id: t.id } } }),
+                  );
+                  refresh();
+                })
+              }
+            >
+              Offer again
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function SupportQueue(){
+ const {value,error,refresh}=useLoad('support',()=>read(api.GET('/admin/support')));
+ const task=useAction();
+ return <section className="panel stack"><div className="line spread"><h2>Customer and driver support</h2><button className="quiet" onClick={refresh}>Refresh queue</button></div>
+ <Notice text={error||task.error}/>{value?.length===0&&<p>No unanswered requests.</p>}
+ {value?.map(t=><form className="stack" key={t.id} onSubmit={e=>{
+ const response=field(form(e),'response');
+ void task.run(async()=>{await read(api.POST('/admin/support/{id}/answer',{params:{path:{id:t.id}},body:{response}}));refresh()})
+ }}><strong>{t.audience} · {t.topic}</strong><p>{t.message}</p>
+ <label>Reply (2–1,000 characters)<textarea required minLength={2} maxLength={1000} name="response"/></label>
+ <button disabled={task.busy}>Answer and close</button></form>)}</section>
 }

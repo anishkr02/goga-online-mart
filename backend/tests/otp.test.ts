@@ -64,6 +64,7 @@ describe('Phone OTP auth flow (real Postgres)', () => {
     expect(reqRes.statusCode).toBe(200);
     expect(sms.sent).toHaveLength(1);
     const code = sms.sent[0]!.code;
+    expect(reqRes.json().codeDigits).toBe(code.length);
     expect(code).toMatch(/^[0-9]{6}$/);
 
     // Code must NOT be stored in plain text in otp_challenges

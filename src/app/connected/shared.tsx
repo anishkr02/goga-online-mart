@@ -1,4 +1,5 @@
 "use client";
+import { GuidedInput, mobileHint } from "@/components/forms/GuidedInput";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -127,7 +128,9 @@ export function Connected({ children }: { children: React.ReactNode }) {
           <nav>
             {[
               ["/connected", "Market"],
+              ["/connected/account", "Account"],
               ["/connected/seller", "Seller"],
+              ["/connected/driver", "Driver"],
               ["/connected/admin", "Admin"],
             ].map(([href, title]) => (
               <Link aria-current={path === href ? "page" : undefined} key={href} href={href}>
@@ -148,6 +151,7 @@ export function Connected({ children }: { children: React.ReactNode }) {
                   }
                   sessionStorage.removeItem("nm.checkout." + me.value?.userId);
                   sessionStorage.removeItem("nm.cart");
+                  sessionStorage.removeItem("nm.pin");
                   me.refresh();
                   window.location.reload();
                 })
@@ -167,8 +171,9 @@ export function Connected({ children }: { children: React.ReactNode }) {
     </Device.Provider>
   );
 }
-export function Login() {
+export function Login({purpose="signup"}:{purpose?:"signup"|"driver_register"}={}) {
   const { refresh } = useDevice();
+  const [digits, setDigits] = useState(6);
   const [phone, setPhone] = useState("");
   const task = useAction();
   return (
@@ -179,9 +184,10 @@ export function Login() {
         task.run(async () => {
           if (!phone) {
             const value = field(data, "phone");
-            await read(
-              api.POST("/auth/otp/request", { body: { phone: value, purpose: "signup" } }),
+            const challenge = await read(
+              api.POST("/auth/otp/request", { body: { phone: value, purpose } }),
             );
+            setDigits(challenge.codeDigits ?? 6);
             setPhone(value);
             return;
           }
@@ -192,7 +198,7 @@ export function Login() {
           }
           await read(
             api.POST("/auth/otp/verify", {
-              body: { phone, code: field(data, "code"), deviceId, purpose: "signup" },
+              body: { phone, code: field(data, "code"), deviceId, purpose },
             }),
           );
           refresh();
@@ -205,12 +211,13 @@ export function Login() {
           <p>Use the mock code for {phone} from your backend terminal.</p>
           <label>
             Verification code
-            <input
+            <GuidedInput
               key="code"
               name="code"
-              autoComplete="one-time-code"
-              inputMode="numeric"
+              digits={digits}
               required
+              autoComplete="one-time-code"
+              hint={`Enter the ${digits}-digit phone code, including any leading zero.`}
             />
           </label>
           <button type="button" className="quiet" onClick={() => setPhone("")}>
@@ -220,13 +227,13 @@ export function Login() {
       ) : (
         <label>
           Mobile number
-          <input
+          <GuidedInput
             key="phone"
             name="phone"
-            autoComplete="tel"
-            type="tel"
+            mobile
             required
-            placeholder="10-digit number"
+            hint={mobileHint}
+            placeholder="9876543210"
           />
         </label>
       )}

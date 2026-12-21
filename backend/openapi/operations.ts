@@ -1,3 +1,8 @@
+import { releaseBody } from '../src/routes/emergency.js';
+import { problemBody, resolveBody, reportsQuery, problemCategories } from '../src/routes/problems.js';
+import {evidence,returnConfirmation} from '../src/services/recovery.js';
+import * as acct from '../src/routes/accounts.js';
+import { locationSchema } from '../src/routes/availability.js';
 import { z } from 'zod';
 import * as auth from '../src/routes/auth.js';
 import * as driver from '../src/routes/driver.js';
@@ -8,7 +13,7 @@ import { quoteBodySchema } from '../src/routes/quotes.js';
 import { keySchema, orderBodySchema } from '../src/routes/orders.js';
 import * as admin from '../src/routes/admin-auth.js';
 import { page, issue, reason } from '../src/routes/admin-reviews.js';
-import { change, editable } from '../src/routes/admin-reporting.js';
+import { change, editable, deliveryRule, ruleChange, capacityChange, fleetType } from '../src/routes/admin-reporting.js';
 
 const str = z.string(),
   n = z.number().int(),
@@ -74,7 +79,7 @@ route(
   'post /auth/otp/request',
   'Request a phone code',
   guest,
-  obj({ expiresInSeconds: n, resendAfterSeconds: n }),
+  obj({ expiresInSeconds: n, resendAfterSeconds: n, codeDigits: n }),
   {
     body: auth.requestOtpBodySchema,
     note: 'Use an Indian mobile number. The default purpose is signup.',
@@ -90,6 +95,14 @@ route(
   device,
   obj({ userId: id, roles: list(z.enum(['customer', 'seller', 'driver'])) }),
 );
+const driverSession = 'Device session after driver password or PIN login';
+route('get /driver/availability', 'Read this device’s driver status', driverSession,
+  obj({ status: z.enum(['pending','approved','suspended','removed']), vehicleType: str,
+    bagCapacity:n, emailVerified:bool, online:bool, maxAgeSeconds:n }));
+route('put /driver/availability', 'Go online or refresh a current GPS fix', driverSession,
+  obj({ online: bool, expiresAt: time }), { body:locationSchema, errors:[403,409],
+    note:'Requires verified email and driver approval. Send a fresh, non-mocked fix before expiry.' });
+route('delete /driver/availability', 'Stop sharing location from this device', driverSession, obj({ online: bool }));
 route('post /driver/register', 'Apply as a driver after phone verification', device, ok, {
   body: driver.registerBodySchema,
   note: 'Use 8–128 characters with uppercase, lowercase, a digit and a special character. Exclude your phone digits. Verify your email after registration.',
@@ -231,6 +244,12 @@ route(
   'Calculate the checkout price',
   device,
   obj({
+    additionalTripFeePaise: n.nullable(),
+    load: obj({
+      totalGrams: n, vehicles: list(str), trips: n.nullable(), checkoutAllowed: bool,
+      status: z.enum(['single_trip','multiple_trips','manual_review']),
+      lines: list(obj({ productId: id, qty: n, grams: n, estimated: bool, deliveryClass: str, handling: nullable })),
+    }),
     quoteId: id,
     expiresAt: time,
     mode,
@@ -246,8 +265,15 @@ route(
   }),
   {
     body: quoteBodySchema,
+    note: 'Only checkoutAllowed quotes can be placed. Multi-trip estimates include an extra base fee per additional trip. Manual review has no final freight price. Vehicles indicate weight eligibility only.',
     errors: [422],
     output: {
+      additionalTripFeePaise: 0,
+      load: {totalGrams: 500, vehicles: ['bike','cycle','scooty','tum_tum'], trips: 1,
+        checkoutAllowed: true, status: 'single_trip', lines: [{
+          productId: '11111111-1111-4111-8111-111111111111', qty: 1, grams: 500,
+          estimated: true, deliveryClass: 'standard', handling: null,
+        }]},
       quoteId: '11111111-1111-4111-8111-111111111111',
       expiresAt: '2026-12-16T10:10:00Z',
       mode: 'on_demand',
@@ -375,7 +401,12 @@ route('post /seller/apply', 'Submit a shop for approval', device, obj(shop), {
   created: true,
   body: shops.applicationSchema,
 });
-route('get /seller/shop', 'Read your shop profile', owner, obj(shop));
+route('get /seller/shop', 'Read the managed shop or a limited staff profile', member,
+  z.union([
+    obj({ ...shop, memberRole: z.enum(['owner', 'manager']) }),
+    obj({ ...publicShop, addressText: str, status: z.literal('approved'), memberRole: z.literal('staff') }),
+  ]),
+);
 route('patch /seller/shop', 'Change shop details or opening state', owner, obj(shop), {
   body: shops.changesSchema,
   example: { isOpen: true },
@@ -388,6 +419,8 @@ route(
     categories: list(
       obj({
         ...category,
+        deliveryClass: str,
+        defaultWeightG: n.nullable(),
         parentId: id.nullable(),
         slug: str,
         commissionBp: n,
@@ -403,6 +436,7 @@ const inventory = obj({
   productId: id,
   categoryId: id,
   categoryName: str,
+  packedWeightG: n.nullable(), handling: nullable, deliveryClass: str,
   name: str,
   description: nullable,
   imageUrl: nullable,
@@ -475,7 +509,11 @@ route(
       shop_id: id,
       status: z.enum(['awaiting_shop', 'accepted', 'ready_for_pickup']),
       items_total_paise: money,
-      seller_payable_paise: money,
+      seller_payable_paise: money.optional(),
+      member_role: z.enum(['owner', 'manager', 'staff']),
+      accepted_at: maybeTime,
+      prep_minutes: n,
+      ready_deadline: maybeTime,
       order_no: money,
       mode,
       slot_start: maybeTime,
@@ -513,7 +551,8 @@ for (const [action, title] of Object.entries({
                     ? 'ready_for_pickup'
                     : 'rejected',
             },
-      body: restricted ? explanation : undefined,
+      body: restricted ? explanation : action==='accept'?obj({prepMinutes:n.min(0).max(20).optional()}):undefined,
+      example:action==='accept'?{prepMinutes:10}:undefined,
       note: 'Use the shop order ID from GET /seller/orders.',
     },
   );
@@ -788,6 +827,14 @@ route(
     note: 'Approval must wait until the explanation deadline.',
   },
 );
+route('get /admin/delivery-rules', 'Read category and vehicle load rules', root, obj({
+  categories: list(obj({ id, name: str, deliveryClass: str, defaultWeightG: n.nullable() })),
+  vehicles: list(obj({ vehicleType: fleetType, maxLoadG: n })),
+}));
+route('patch /admin/delivery-rules/categories/{id}', 'Change category weight rules', fresh,
+  obj({ id, previous: deliveryRule, value: deliveryRule, reason: str }), { body: ruleChange, errors: [409] });
+route('patch /admin/delivery-rules/vehicles/{vehicleType}', 'Change vehicle capacity in grams', fresh,
+  obj({ id: fleetType, previous: n, value: n, reason: str }), { body: capacityChange, errors: [409] });
 route(
   'get /admin/settings',
   'Read operating settings and editable keys',
@@ -905,3 +952,111 @@ export function security(access: string) {
   if (access === signed) return [{ GatewaySignature: [] }];
   return access.startsWith(device) ? [{ DeviceBearer: [] }] : [{ AdminBearer: [] }];
 }
+
+route('get /driver/work','Read offers, active stops and total delivery earnings',driverSession,obj({
+ earnedPaise:money,offers:list(obj({id,expiresAt:time,kind:str,bags:n,payPaise:money,distanceM:n})),
+ active:obj({id,status:str,respondBy:maybeTime,arrivedAt:maybeTime,reported:bool,payPaise:money,stops:list(obj({id,kind:str,lat:z.number(),lng:z.number(),label:str,ready:bool}))}).nullable()
+}));
+route('post /driver/offers/{id}/accept','Accept a live offer',driverSession,ok);
+route('post /driver/offers/{id}/reject','Decline a live offer',driverSession,ok);
+route('get /admin/dispatch','Monitor live trips and escalated offers',ops,list(obj({id,orderId:id,driverId:id.nullable(),status:str,round:n,escalatedAt:maybeTime,roundUntil:maybeTime})));
+route('post /driver/stops/{id}/pickup','Collect a ready shop order and commit its reserved stock',driverSession,ok);
+route('post /orders/{id}/delivery-code','Show the customer a delivery code after pickup',device,obj({code:str,expiresAt:time}));
+route('post /driver/trips/{id}/deliver','Verify the delivery code and record earnings',driverSession,ok,{body:obj({code:str.regex(/^[0-9]{6}$/)}).strict()});
+route('post /driver/trips/{id}/release','Release before the first pickup and restart dispatch',driverSession,ok);
+route('post /admin/dispatch/{id}/retry','Restart an escalated dispatch',ops,obj({id,ok:bool}));
+const recoveryReason=obj({reason:str.trim().min(5).max(500)}).strict();
+route('get /admin/attempts','Review unresolved customer absence or refusal reports, escalated returns first',ops,list(obj({id,order_id:id,reported_at:time,status:str,failure_kind:z.enum(['unavailable','refused']),retry_until:maybeTime,retry_paid_at:maybeTime,pending:n,escalated:n,confirmableItems:list(obj({shopOrderId:id,itemId:id,name:str,qty:n}))})));
+route('get /seller/returns','List pending returns for your shops',member,list(obj({attempt_id:id,shop_order_id:id,name_snapshot:str,qty:n,perishable:bool})));
+route('post /driver/stops/{id}/arrive','Start the five-minute wait after GPS verification at pickup',driverSession,ok);
+route('post /admin/attempts/{id}/close','Verify contact evidence (or GPS arrival for a refusal), close attempt and credit driver once',ops,ok,{body:evidence,example:{reason:'Verified calls and delivery notice',calls:['2026-12-18T06:10:00Z','2026-12-18T06:14:00Z'],noticeAt:'2026-12-18T06:11:00Z'},note:'Fresh verification required. Verify distinct calls and notice against contact records.'});
+route('post /admin/attempts/{id}/dispose','Approve disposal of pending perishables only',ops,ok,{body:recoveryReason,note:'Fresh verification required.'});
+route('post /admin/attempts/{id}/confirm-returns','Confirm non-perishable goods returned after the seller deadline passed',ops,ok,{body:returnConfirmation,errors:[409],note:'Fresh verification required. Select shopOrderId for multi-shop attempts. Omit itemIds for all pending escalated non-perishables at that shop. Selections must match in full.'});
+route('post /seller/attempts/{id}/return','Confirm goods returned to your shops',member,ok);
+route('post /admin/refunds/{id}/retry','Queue a provider-confirmed failed refund once',finance,ok,{body:recoveryReason,note:'Fresh verification required. Uses the existing refund liability.'});
+route('post /orders/{id}/reattempt','Pay one delivery fee for non-perishables only',device,z.union([
+ obj({...checkout,provider:str,paymentSessionId:str,environment:z.literal('sandbox')}),obj({...checkout,paymentUrl:str})
+]),{note:'Pay within 30 minutes of verified closure. Dispatch waits for goods reconciliation.'});
+route('post /driver/trips/{id}/check-in','Confirm a pre-pickup assignment',driverSession,ok);
+route('post /driver/trips/{id}/arrive','Record arrival near the customer pin',driverSession,ok);
+route('post /driver/trips/{id}/unavailable','Request operations review after the waiting period',driverSession,ok);
+route('post /driver/trips/{id}/refused','Report that the customer refused the delivery; needs GPS arrival, no waiting period',driverSession,ok);
+
+const accountCard=obj({id,name:str,imageUrl:nullable,shop:str,pricePaise:money,stock:str});
+const supportRequest=obj({id,topic:str,message:str,response:nullable,createdAt:time,answeredAt:maybeTime});
+route('get /account/profile','Read account identity and preferences',device,acct.prefs.extend({id,phone:str,email:nullable,emailVerified:bool,joinedAt:time,displayName:str}));
+route('put /account/profile','Save preferences and clear history when tracking is off',device,ok,{body:acct.prefs});
+route('get /account/sessions','See active devices without credentials',device,list(obj({id,current:bool,lastSeen:time,expiresAt:time})));
+route('delete /account/sessions/{id}','Sign out another device',device,ok);
+for(const role of ['customer','driver']){
+ const guard=role==='driver'?driverSession:device;
+ route('get /'+role+'/support','Review support requests and answers',guard,list(supportRequest));
+ route('post /'+role+'/support','Ask operations for help',guard,obj({id}),{body:acct.ticket});
+}
+route('get /admin/support','Review unanswered support requests',support,list(supportRequest.extend({audience:str})));
+route('post /admin/support/{id}/answer','Answer a support request',support,obj({id,ok:bool}),{body:acct.answer});
+route('get /customer/addresses','List saved addresses',device,list(acct.address.extend({id,label:str,addressText:str})));
+route('post /customer/addresses','Save a serviceable delivery address',device,obj({id}),{body:acct.address});
+route('put /customer/addresses/{id}','Replace a saved address',device,obj({id}),{body:acct.address});
+route('delete /customer/addresses/{id}','Remove a saved address',device,ok);
+route('get /customer/saved','Wishlist, saved for later, favourite shops and recent views',device,obj({products:list(accountCard.extend({collection:str})),shops:list(obj({id,name:str,isOpen:bool})),recent:list(accountCard)}));
+route('put /customer/saved/{id}','Save a product by product ID',device,ok,{body:acct.collection});
+route('delete /customer/saved/{id}','Remove a product from a collection',device,ok,{query:acct.collection});
+route('put /customer/favourites/{id}','Follow a shop',device,ok);
+route('delete /customer/favourites/{id}','Unfollow a shop',device,ok);
+route('put /customer/recent/{id}','Record a recently viewed product after opt-in',device,ok);
+route('delete /customer/recent','Clear recently viewed products',device,ok);
+route('get /customer/orders','Order history, shop progress, refund state and delivery-code eligibility',device,list(obj({id,number:str,createdAt:time,status:str,paymentStatus:str,mode:str,total:money,delivery:nullable,slotStart:maybeTime,slotEnd:maybeTime,canShowCode:bool,stars:n.nullable(),shops:list(obj({id,name:str,status:str,items:list(obj({id,name:str,qty:n,total:money}))})),refunds:list(obj({amount:money,status:str,reason:str}))})),{query:page});
+route('post /customer/orders/{id}/feedback','Rate a completed delivery once',device,ok,{body:acct.rating,note:'Provide a reason tag for one or two stars.'});
+route('get /customer/rewards','Read reward counters, rewards and claim status',device,obj({progress:list(obj({mode:str,count:n})),rewards:list(obj({id,mode:str,status:str,expiresAt:maybeTime})),issues:list(obj({id,orderId:id,reason:str,status:str,createdAt:time}))}));
+route('get /driver/dashboard','Read driver details, performance, earnings, payout and verification history',driverSession,obj({
+ profile:obj({name:nullable,phone:str,email:nullable,emailVerified:bool,vehicle:str,registration:nullable,capacity:n,status:str,rating:nullable,ratings:n,completed:n,cancellations:n,lowerPriorityUntil:maybeTime}),
+ totals:obj({today:money,week:money,unbatched:money,lifetime:money}),
+ documents:list(obj({type:str,verifiedAt:maybeTime})),payouts:list(obj({id,status:str,net:money,deductions:money,paidAt:maybeTime,cutoff:time,simulated:bool,gross:money,due:maybeTime,reference:nullable,lines:list(obj({id,trip:id.nullable(),at:time,kind:str,amount:money}))})),
+ penalties:list(obj({id,status:str,amount:money,explanation:nullable,createdAt:time})),ledger:list(obj({id,amount:money,kind:str,createdAt:time}))
+}));
+route('get /driver/history','Read trip history without past delivery addresses',driverSession,list(obj({id,kind:str,status:str,assignedAt:maybeTime,completedAt:maybeTime,reason:nullable,bags:n,earned:money})),{query:page});
+route('post /driver/penalties/{id}/explain','Submit an explanation for a proposed penalty',driverSession,ok,{body:acct.explanation});
+
+import {prepareBatch,decision as settlementDecision} from '../src/routes/settlements.js';
+const summary={driverId:id,cutoff:time,due:time,gross:money,deductions:money,net:money};
+route('get /admin/driver-settlements','Review driver earnings and simulated batches',finance,obj({
+ enabled:bool,now:time,pending:list(obj({...summary,count:n,fingerprint:str})),batches:list(obj({...summary,id,status:payoutStatus,reference:nullable,reason:nullable,paidAt:maybeTime,overdue:bool}))
+}));
+route('post /admin/driver-settlements','Prepare a simulated driver batch',finance,obj({id,status:str,net:money}),{body:prepareBatch,note:'Fresh verification required. Mock only.'});
+route('post /admin/driver-settlements/{id}/decision','Simulate payment, failure or retry',finance,obj({id,status:str,net:money,reason:nullable}),{body:settlementDecision,note:'Fresh verification required. No money moves.'});
+
+import * as verification from '../src/routes/verification.js';
+const application=obj({id,name:nullable,emailVerified:bool,status:str,vehicle:str,registration:nullable,motor:bool,version:id,state:str,note:nullable,rating:nullable,ratings:n,completed:n,cancellations:n,
+ documents:list(obj({id,type:str,expiry:nullable,verified:bool,alert:nullable}))});
+const demoDestination=obj({id,driverId:id,kind:str,last4:str,verifiedAt:maybeTime,reference:nullable,failed:bool});
+route('get /driver/verification','Read local verification, alerts and simulated destination',driverSession,obj({profile:application,payout:demoDestination.nullable()}));
+route('put /driver/verification','Submit a complete set of fictional JPEG samples',driverSession,ok,{body:verification.packet,example:{version:'a6489a7d-f855-4a2f-8552-98fd347b7341',vehicleNumber:'',documents:['photo','id_proof'].map(type=>({type,image:'/9j/'+ 'A'.repeat(128)+'/9k=',expiry:null}))},note:'Local mock only. Never use actual identity documents. A replacement requires a new review.'});
+route('put /driver/demo-destination','Generate a simulated bank or UPI destination',driverSession,ok,{body:verification.destination});
+route('get /admin/driver-reviews','Review driver applications and performance',ops,list(application),{query:verification.queueFilter});
+route('get /admin/driver-documents/{id}','Inspect a fictional sample with fresh verification',ops,obj({image:str}));
+route('post /admin/driver-reviews/{id}/decision','Review, suspend or reactivate a local driver',ops,ok,{body:verification.review});
+route('get /admin/demo-destinations','Review simulated payout destinations',finance,list(demoDestination),{query:page});
+route('post /admin/demo-destinations/{id}/test','Simulate a ₹1 verification result without sending funds',finance,ok,{body:verification.testResult});
+
+route('get /admin/dispatch/{id}/drivers', 'List eligible drivers after escalation', ops,
+  list(obj({ id, name: nullable, metres: n })));
+route('post /admin/dispatch/{id}/assign', 'Assign an escalated trip to an available driver', ops,
+  obj({ id, driverId: id }), { body: obj({ driverId: id }).strict() });
+
+const allowance = obj({driverId:id,cap:n,used:n,resetsAt:str});
+route('get /admin/dispatch/{id}/emergency-release','Check pre-pickup eligibility and verified exemptions',ops,allowance);
+route('post /admin/dispatch/{id}/emergency-release','Release before pickup with an explicit audited decision',ops,
+  obj({id,driverId:id,reason:str,verified:bool,decision:z.enum(['exempt','override','standard']),overrideReason:str.optional(),before:allowance,counted:bool}),
+  {body:releaseBody});
+
+const problemStatus = z.enum(['open','resolved','dismissed']);
+route('post /driver/trips/{id}/problems','Report a problem on an assigned or active trip; this never releases the driver',driverSession,
+  obj({id,status:problemStatus,urgent:bool,createdAt:time}),{body:problemBody,errors:[404,409]});
+route('get /driver/trips/{id}/problems','List this driver\'s problem reports for the trip',driverSession,
+  obj({reports:list(obj({id,category:z.enum(problemCategories),note:nullable,urgent:bool,status:problemStatus,createdAt:time,resolvedAt:maybeTime}))}));
+route('get /admin/problem-reports','Review driver problem reports, urgent first',ops,
+  obj({reports:list(obj({id,tripId:id,driverId:id,orderId:id.nullable(),tripStatus:str,category:z.enum(problemCategories),note:nullable,urgent:bool,status:problemStatus,createdAt:time}))}),
+  {query:reportsQuery});
+route('post /admin/problem-reports/{id}/resolve','Resolve or dismiss a report with an audited note',ops,
+  obj({id,status:z.enum(['resolved','dismissed']),note:str}),{body:resolveBody,errors:[409]});

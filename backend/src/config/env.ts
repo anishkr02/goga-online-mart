@@ -23,7 +23,7 @@ const booleanFromEnv = z.preprocess((val) => {
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   HOST: z.string().min(1).default('0.0.0.0'),
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z.enum(['development', 'test', 'production']),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
@@ -38,6 +38,8 @@ const envSchema = z.object({
   ADMIN_TOTP_KEY: z.preprocess(v => v === "" ? undefined : v, z.string().regex(/^[a-fA-F0-9]{64}$/).optional()),
   GOOGLE_ROUTES_API_KEY: z.string().trim().optional(),
   SMS_PROVIDER: z.enum(['mock']).default('mock'),
+  // Staging only. Mock SMS and email are the only senders today, so production refuses to start without this.
+  ALLOW_MOCK_MESSAGING: booleanFromEnv,
   PAYMENT_PROVIDER: z.enum(['', 'mock', 'off', 'cashfree_sandbox']).default(''),
   CASHFREE_CLIENT_ID: z.string().trim().optional(),
   CASHFREE_CLIENT_SECRET: z.string().trim().optional(),
@@ -61,6 +63,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       .map((i) => `${i.path.join('.') || 'env'}: ${i.message}`)
       .join('; ');
     throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.SMS_PROVIDER === 'mock' && !parsed.data.ALLOW_MOCK_MESSAGING) {
+    throw new Error(
+      'Invalid environment configuration: production needs a real SMS and email provider. ' +
+        'Set ALLOW_MOCK_MESSAGING=true only on a private staging server.',
+    );
   }
   return parsed.data;
 }
