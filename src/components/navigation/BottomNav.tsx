@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Grid, UtensilsCrossed, Package, UserCheck } from "lucide-react";
+import { Home, Grid, Package, UserCheck } from "lucide-react";
 import { useMarketplace } from "@/lib/store";
 import { AuthenticGamusaBanner } from "@/components/brand/AssameseMotifs";
 
@@ -17,7 +17,6 @@ export default function BottomNav() {
   const navItems = [
     { href: "/", label: "Home", icon: <Home className="w-5 h-5" /> },
     { href: "/categories", label: "Categories", icon: <Grid className="w-5 h-5" /> },
-    { href: "/tiffin", label: "Tiffin", icon: <UtensilsCrossed className="w-5 h-5" /> },
     {
       href: "/orders",
       label: "Orders",

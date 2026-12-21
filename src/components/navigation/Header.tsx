@@ -9,7 +9,6 @@ import {
   ShoppingBag,
   Sparkles,
   ChevronDown,
-  UtensilsCrossed,
   UserCheck,
   LogIn,
 } from "lucide-react";
@@ -93,15 +92,6 @@ export default function Header() {
                   </div>
                 </div>
               </button>
-
-              {/* Daily Tiffin link (desktop) */}
-              <Link
-                href="/tiffin"
-                className="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-forest-950 hover:bg-[#FAF4EA] transition-colors border border-forest-900/15 bg-white shadow-sm"
-              >
-                <UtensilsCrossed className="w-4 h-4 text-[#C71F2D]" />
-                <span>Daily Tiffin</span>
-              </Link>
 
               {/* Gogo Rewards Badge (desktop/tablet) */}
               <Link
