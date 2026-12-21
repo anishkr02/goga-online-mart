@@ -52,7 +52,7 @@ export default function Header() {
               </div>
               <div className="flex flex-col">
                 <span className="font-serif font-black text-base sm:text-2xl text-forest-950 tracking-tight leading-none">
-                  AVISHAN <span className="text-[#C71F2D]">MART</span>
+                  Nijo<span className="text-[#C71F2D]">Mart</span>
                 </span>
                 {/* Desktop tagline only (on mobile, the hero section displays the tagline prominently) */}
                 <span className="hidden sm:inline text-[10px] sm:text-xs font-serif font-bold text-[#C71F2D] tracking-tight mt-0.5">
@@ -93,7 +93,7 @@ export default function Header() {
                 </div>
               </button>
 
-              {/* Gogo Rewards Badge (desktop/tablet) */}
+              {/* Nijo Rewards Badge (desktop/tablet) */}
               <Link
                 href="/rewards"
                 className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl bg-[#FAF4EA] border border-[#D4A338]/50 text-forest-950 hover:bg-white transition-colors text-xs font-bold shadow-sm"

@@ -35,7 +35,7 @@ export default function Footer() {
               </div>
               <div>
                 <span className="font-serif font-black text-2xl text-white block leading-tight">
-                  AVISHAN <span className="text-[#DE2C3B] font-extrabold">MART</span>
+                  Nijo<span className="text-[#DE2C3B] font-extrabold">Mart</span>
                 </span>
                 <span className="text-[10px] text-[#F5D061] font-serif font-bold uppercase tracking-wider">
                   Our Town Pride
@@ -59,7 +59,7 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2 text-xs text-[#FAF5EB]/80 font-medium">
               <li><Link href="/categories" className="hover:text-white transition-colors">All 5 Categories</Link></li>
-              <li><Link href="/rewards" className="hover:text-white transition-colors">Gogo Rewards (7-Delivery Loop)</Link></li>
+              <li><Link href="/rewards" className="hover:text-white transition-colors">Nijo Rewards (7-Delivery Loop)</Link></li>
               <li><Link href="/champions" className="hover:text-white transition-colors">Shopping Champions Leaderboard</Link></li>
               <li><Link href="/return-bag" className="hover:text-white transition-colors">Return-a-Bag Eco Reward</Link></li>
             </ul>
@@ -135,7 +135,7 @@ export default function Footer() {
         </div>
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#FAF5EB]/60 gap-4 font-medium">
-          <p>© {new Date().getFullYear()} AVISHAN MART. All rights reserved. Made with indigenous Assamese pride.</p>
+          <p>© {new Date().getFullYear()} NijoMart. All rights reserved. Made with indigenous Assamese pride.</p>
           <div className="flex items-center gap-4">
             <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
             <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>

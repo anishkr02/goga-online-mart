@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Invalid Shop Number / Username or Password. Public seller registration is disabled; please use the credentials issued by AVISHAN MART Admin.",
+            "Invalid Shop Number / Username or Password. Public seller registration is disabled; please use the credentials issued by NijoMart Admin.",
         },
         { status: 401 }
       );

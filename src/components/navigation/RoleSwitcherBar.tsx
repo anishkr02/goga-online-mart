@@ -23,7 +23,7 @@ export default function RoleSwitcherBar() {
       <div className="hidden md:flex bg-[#0D2418] text-[#FAF5EB] text-xs py-1.5 px-4 border-b border-[#C71F2D]/30 items-center justify-between gap-2 z-30 w-full">
         <div className="flex items-center gap-2 shrink-0">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="font-bold text-white text-xs">AVISHAN MART Multi-Portal</span>
+          <span className="font-bold text-white text-xs">NijoMart Multi-Portal</span>
           <span className="text-forest-400">|</span>
           <span className="text-forest-300 text-[11px]">
             Current: <strong className="text-[#F5D061] capitalize">{currentUser.role.replace("_", " ")}</strong> ({currentUser.full_name})

@@ -243,7 +243,7 @@ export default function AdminOnboardingPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
           <h1 className="font-serif font-bold text-2xl text-slate-900">
-            AVISHAN MART — Partner Onboarding
+            NijoMart — Partner Onboarding
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
             Register local shops, assign unique Shop IDs (GMK-SHP-XXX), record agreements, and verify delivery partners.
@@ -300,7 +300,7 @@ export default function AdminOnboardingPage() {
             type="button"
             onClick={() => {
               navigator.clipboard?.writeText(
-                `AVISHAN MART Seller Login\nShop: ${issuedCredentials.shopName}\nShop Username: ${issuedCredentials.shop_username}\nPassword: ${issuedCredentials.shop_password}`
+                `NijoMart Seller Login\nShop: ${issuedCredentials.shopName}\nShop Username: ${issuedCredentials.shop_username}\nPassword: ${issuedCredentials.shop_password}`
               );
             }}
             className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5 self-start sm:self-center shrink-0"

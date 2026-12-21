@@ -165,7 +165,7 @@ export default function HomePage() {
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#C71F2D]/25 shadow-sm">
                 <BihuDholPepaIcon className="w-4 h-4 shrink-0" />
                 <span className="text-[11px] font-serif font-black text-[#C71F2D] uppercase tracking-wider">
-                  AVISHAN MART • Gogamukh
+                  NijoMart • Gogamukh
                 </span>
                 <span className="text-[10px] font-bold text-forest-900 bg-[#FAF4EA] px-2 py-0.5 rounded-full border border-[#D4A338]/40">
                   5 Curated Categories

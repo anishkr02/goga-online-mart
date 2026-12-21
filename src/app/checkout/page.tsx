@@ -225,7 +225,7 @@ export default function CheckoutPage() {
               ))}
             </div>
             <p className="text-[11px] text-forest-600">
-              Payment is held safely by AVISHAN MART and automatically split to the shopkeeper &amp; delivery partner once delivered.
+              Payment is held safely by NijoMart and automatically split to the shopkeeper &amp; delivery partner once delivered.
             </p>
           </div>
         </div>

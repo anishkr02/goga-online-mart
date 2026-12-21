@@ -13,7 +13,7 @@ export default function RewardsPage() {
       {/* Title */}
       <div className="border-b border-forest-800/10 pb-4">
         <h1 className="font-serif font-bold text-2xl sm:text-3xl text-forest-900">
-          Gogo Rewards & Loyalty
+          Nijo Rewards & Loyalty
         </h1>
         <p className="text-xs text-forest-700 mt-1">
           Earn points on every order and unlock free deliveries across Gogamukh
@@ -69,13 +69,13 @@ export default function RewardsPage() {
         <div className="flex items-center justify-between pb-3 border-b border-forest-800/10">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-muga-500 fill-muga-400" />
-            <h3 className="font-serif font-bold text-lg text-forest-900">Gogo Points Balance</h3>
+            <h3 className="font-serif font-bold text-lg text-forest-900">Nijo Points Balance</h3>
           </div>
           <span className="font-bold text-2xl text-muga-600">{gogoPoints} pts</span>
         </div>
 
         <div className="text-xs text-forest-700 leading-relaxed">
-          You earn <strong>5 Gogo points for every ₹100 spent</strong> on eligible groceries, food, and essentials. Points can be redeemed for order discounts or local merchant offers.
+          You earn <strong>5 Nijo points for every ₹100 spent</strong> on eligible groceries, food, and essentials. Points can be redeemed for order discounts or local merchant offers.
         </div>
 
         <div className="pt-3 border-t border-forest-800/10">

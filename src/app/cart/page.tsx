@@ -197,10 +197,10 @@ export default function CartPage() {
               </div>
             </div>
 
-            {/* Gogo Points Earnable Preview */}
+            {/* Nijo Points Earnable Preview */}
             <div className="p-3 rounded-xl bg-muga-50 border border-muga-300/40 text-[11px] text-muga-800 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-muga-500 fill-muga-400 shrink-0" />
-              <span>You will earn <strong>+{Math.floor(cartTotal * 0.05)} Gogo Points</strong> on this order!</span>
+              <span>You will earn <strong>+{Math.floor(cartTotal * 0.05)} Nijo Points</strong> on this order!</span>
             </div>
 
             <Link
