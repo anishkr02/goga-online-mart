@@ -62,7 +62,7 @@ export default function SellerSelectShopPage() {
             Select Authorised Shop
           </h1>
           <p className="text-xs text-forest-700 mt-1">
-            You manage multiple shops on AVISHAN MART. Choose a shop workspace to manage its catalogue, stock, and orders.
+            You manage multiple shops on NijoMart. Choose a shop workspace to manage its catalogue, stock, and orders.
           </p>
         </div>
         <Link

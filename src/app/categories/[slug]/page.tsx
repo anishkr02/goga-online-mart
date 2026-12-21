@@ -49,7 +49,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ slug:
     return (
       <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
         <h2 className="font-serif font-bold text-2xl text-forest-900">Category Not Found</h2>
-        <p className="text-xs text-forest-700">The requested category does not exist in AVISHAN MART.</p>
+        <p className="text-xs text-forest-700">The requested category does not exist in NijoMart.</p>
         <Link href="/categories" className="inline-block px-4 py-2 rounded-lg bg-forest-800 text-white text-xs font-semibold">
           Return to Categories
         </Link>
@@ -163,7 +163,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ slug:
           {alternativeShopProducts.length > 0 && (
             <div className="space-y-3 pt-4 border-t border-forest-800/10">
               <div className="text-xs font-bold text-forest-800">
-                Available from other AVISHAN MART shops ({alternativeShopProducts.length} items)
+                Available from other NijoMart shops ({alternativeShopProducts.length} items)
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                 {alternativeShopProducts.map((product) => (

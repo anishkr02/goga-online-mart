@@ -55,7 +55,7 @@ function PhoneLoginForm() {
           </div>
           <div>
             <h1 className="font-serif font-black text-xl text-forest-950">
-              Sign in to AVISHAN MART
+              Sign in to NijoMart
             </h1>
             <p className="text-xs text-forest-700">
               Enter your phone number to continue

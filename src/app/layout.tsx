@@ -10,14 +10,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "AVISHAN MART — Our Gogamukh • Our Shops • Our Doorsteps",
+  title: "NijoMart — Our Gogamukh • Our Shops • Our Doorsteps",
   description:
-    "AVISHAN MART hyper-local marketplace and Tum-Tum delivery ecosystem launching in Gogamukh, Dhemaji, Assam. Groceries, local restaurants, OTC pharmacy, fashion, gifts, and books delivered to your doorstep.",
+    "NijoMart is Gogamukh's own local marketplace. Shop fashion, beauty, mobiles and electronics, books and stationery, and gifts from trusted shops in Gogamukh, Dhemaji, Assam, delivered to your doorstep.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "AVISHAN MART",
+    title: "NijoMart",
   },
 };
 

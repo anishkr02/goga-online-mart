@@ -85,7 +85,7 @@ export default function SellerLayout({ children }: { children: React.ReactNode }
         <div className="space-y-6">
           <div className="space-y-2">
             <span className="text-[10px] text-muga-400 uppercase font-bold tracking-wider block">
-              AVISHAN MART Seller
+              NijoMart Seller
             </span>
             <h2 className="font-serif font-bold text-lg text-white leading-tight">
               {activeShop?.shop_name || "Select Authorised Shop"}

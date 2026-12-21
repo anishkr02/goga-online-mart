@@ -113,7 +113,7 @@ export default function SellerLoginPage() {
         <div className="p-3 rounded-xl bg-[#FAF4EA] border border-[#D4A338]/40 text-[11px] text-forest-800 flex items-start gap-2">
           <ShieldCheck className="w-4 h-4 text-[#C71F2D] shrink-0 mt-0.5" />
           <span>
-            Public seller registration is disabled. Enter the <strong>Shop Username / Number</strong> and <strong>Password</strong> provided by AVISHAN MART Admin. Each shop&apos;s products, stock, and orders are strictly isolated.
+            Public seller registration is disabled. Enter the <strong>Shop Username / Number</strong> and <strong>Password</strong> provided by NijoMart Admin. Each shop&apos;s products, stock, and orders are strictly isolated.
             {mode === "mock" && (
               <span className="block mt-1 font-semibold">
                 Dev mock credentials: <code className="font-mono">GMK-SHP-001</code> / <code className="font-mono">Demo@1234</code>

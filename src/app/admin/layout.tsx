@@ -50,7 +50,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             <div>
               <span className="text-[10px] text-muga-400 uppercase font-bold tracking-wider">Master Admin</span>
-              <h2 className="font-serif font-bold text-base text-white">AVISHAN MART HQ</h2>
+              <h2 className="font-serif font-bold text-base text-white">NijoMart HQ</h2>
             </div>
           </div>
 

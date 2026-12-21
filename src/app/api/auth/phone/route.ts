@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
       if (existingProfile) {
         if (!existingProfile.is_active) {
           return NextResponse.json(
-            { error: "This account has been deactivated. Please contact AVISHAN MART Admin." },
+            { error: "This account has been deactivated. Please contact NijoMart Admin." },
             { status: 403 }
           );
         }

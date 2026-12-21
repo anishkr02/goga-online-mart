@@ -15,7 +15,7 @@ export default function SellerOnboardingPage() {
           Admin-Issued Seller Accounts Only
         </h1>
         <p className="text-xs sm:text-sm text-forest-700 leading-relaxed">
-          Public seller self-registration is disabled on AVISHAN MART. Our Gogamukh operations team creates each verified shop account and issues your unique <strong>Shop Number / Username</strong> and <strong>Password</strong> directly.
+          Public seller self-registration is disabled on NijoMart. Our Gogamukh operations team creates each verified shop account and issues your unique <strong>Shop Number / Username</strong> and <strong>Password</strong> directly.
         </p>
 
         <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
