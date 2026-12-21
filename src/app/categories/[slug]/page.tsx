@@ -3,7 +3,10 @@
 import React, { use, useState } from "react";
 import Link from "next/link";
 import { MOCK_CATEGORIES, MOCK_PRODUCTS, MOCK_SHOPS } from "@/lib/mock-data";
-import { APPROVED_BUSINESS_CATEGORIES } from "@/lib/constants/categories";
+import {
+  APPROVED_BUSINESS_CATEGORIES,
+  CUSTOMER_CATEGORY_SLUGS,
+} from "@/lib/constants/categories";
 import { useMarketplace } from "@/lib/store";
 import ProductCard from "@/components/marketplace/ProductCard";
 import { ArrowLeft, Store } from "lucide-react";
@@ -14,7 +17,12 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ slug:
   const { activeShopId, activeShopName } = useMarketplace();
   const [selectedSub, setSelectedSub] = useState<string>("all");
 
-  const category = MOCK_CATEGORIES.find((c) => c.slug === slug);
+  const isAllowedCategory = CUSTOMER_CATEGORY_SLUGS.includes(
+    slug as (typeof CUSTOMER_CATEGORY_SLUGS)[number]
+  );
+  const category = isAllowedCategory
+    ? MOCK_CATEGORIES.find((c) => c.slug === slug)
+    : undefined;
   const categoryMeta = APPROVED_BUSINESS_CATEGORIES.find((c) => c.slug === slug);
   const allCategoryProducts = MOCK_PRODUCTS.filter((p) => p.category_slug === slug);
 

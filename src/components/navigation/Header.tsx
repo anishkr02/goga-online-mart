@@ -67,7 +67,7 @@ export default function Header() {
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="Search local shops, Joha rice, Muga silk, tiffin..."
+                  placeholder="Search fashion, beauty, electronics, books, gifts or shops..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full bg-white pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border-2 border-[#C71F2D]/20 focus:outline-none focus:ring-2 focus:ring-[#C71F2D]/30 focus:border-[#C71F2D] text-charcoal-900 placeholder:text-forest-700/60 shadow-inner"

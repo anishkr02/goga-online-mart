@@ -58,7 +58,7 @@ export default function Footer() {
               Marketplace
             </h4>
             <ul className="space-y-2 text-xs text-[#FAF5EB]/80 font-medium">
-              <li><Link href="/categories" className="hover:text-white transition-colors">All 10 Categories</Link></li>
+              <li><Link href="/categories" className="hover:text-white transition-colors">All 5 Categories</Link></li>
               <li><Link href="/tiffin" className="hover:text-white transition-colors">Daily Tiffin Subscription</Link></li>
               <li><Link href="/rewards" className="hover:text-white transition-colors">Gogo Rewards (7-Delivery Loop)</Link></li>
               <li><Link href="/champions" className="hover:text-white transition-colors">Shopping Champions Leaderboard</Link></li>

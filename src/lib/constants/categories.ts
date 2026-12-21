@@ -186,6 +186,20 @@ export const APPROVED_BUSINESS_CATEGORIES: BusinessCategoryDef[] = [
   },
 ];
 
+// Active 5 Customer Storefront Categories
+export const CUSTOMER_CATEGORY_SLUGS: ApprovedCategorySlug[] = [
+  "fashion-footwear-accessories",
+  "beauty-personal-care",
+  "mobile-electronics-appliances",
+  "books-stationery-office",
+  "gifts-toys-flowers-handicrafts",
+];
+
+export const CUSTOMER_STOREFRONT_CATEGORIES: BusinessCategoryDef[] =
+  APPROVED_BUSINESS_CATEGORIES.filter((c) =>
+    CUSTOMER_CATEGORY_SLUGS.includes(c.slug)
+  );
+
 // Prohibited grocery terms (raw meat/fish and loose weighing-machine items)
 export const PROHIBITED_GROCERY_KEYWORDS = [
   "raw fish",
