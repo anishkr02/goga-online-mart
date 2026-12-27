@@ -2992,6 +2992,38 @@ head?: never;
 patch?: never;
 trace?: never;
 };
+"/auth/customer/pin/register": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAuthCustomerPinRegister"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
+"/auth/customer/pin/login": {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+get?: never;
+put?: never;
+post: operations["postAuthCustomerPinLogin"];
+delete?: never;
+options?: never;
+head?: never;
+patch?: never;
+trace?: never;
+};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3341,6 +3373,7 @@ phoneVerified: boolean;
 };
 };
 400: components["responses"]["Error400"];
+404: components["responses"]["Error404"];
 409: components["responses"]["Error409"];
 429: components["responses"]["Error429"];
 500: components["responses"]["Error500"];
@@ -9821,6 +9854,7 @@ parameters: {
 query?: {
 limit?: number;
 offset?: number;
+driverIds?: string;
 };
 header?: never;
 path?: never;
@@ -11139,7 +11173,10 @@ ok: true;
 };
 getAdminRecoveryCases: {
 parameters: {
-query?: never;
+query?: {
+limit?: number;
+offset?: number;
+};
 header?: never;
 path?: never;
 cookie?: never;
@@ -11164,6 +11201,7 @@ verifiedBy: string | null;
 }[];
 };
 };
+400: components["responses"]["Error400"];
 401: components["responses"]["Error401"];
 403: components["responses"]["Error403"];
 429: components["responses"]["Error429"];
@@ -11348,6 +11386,93 @@ phoneVerified: boolean;
 };
 400: components["responses"]["Error400"];
 401: components["responses"]["Error401"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAuthCustomerPinRegister: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+phone: string;
+confirmPhone: string;
+fullName: string;
+pin: string;
+deviceId: string;
+};
+};
+};
+responses: {
+201: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+token: string;
+expiresAt: string;
+deviceToken: string | null;
+user: {
+id: string;
+phone: string;
+fullName: string | null;
+phoneVerified: boolean;
+};
+};
+};
+};
+400: components["responses"]["Error400"];
+404: components["responses"]["Error404"];
+409: components["responses"]["Error409"];
+429: components["responses"]["Error429"];
+500: components["responses"]["Error500"];
+};
+};
+postAuthCustomerPinLogin: {
+parameters: {
+query?: never;
+header?: never;
+path?: never;
+cookie?: never;
+};
+requestBody: {
+content: {
+"application/json": {
+phone: string;
+pin: string;
+deviceId: string;
+};
+};
+};
+responses: {
+200: {
+headers: {
+[name: string]: unknown;
+};
+content: {
+"application/json": {
+token: string;
+expiresAt: string;
+deviceToken: string | null;
+user: {
+id: string;
+phone: string;
+fullName: string | null;
+phoneVerified: boolean;
+};
+};
+};
+};
+400: components["responses"]["Error400"];
+401: components["responses"]["Error401"];
+404: components["responses"]["Error404"];
 409: components["responses"]["Error409"];
 429: components["responses"]["Error429"];
 500: components["responses"]["Error500"];

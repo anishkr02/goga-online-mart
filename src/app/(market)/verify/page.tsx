@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { safeNext, useAction, useLoad, useMarket } from "@/components/market/state";
 import { Notice } from "@/components/market/ui";
 import { api, read } from "@/lib/nijomart/client";
@@ -10,12 +10,23 @@ import { api, read } from "@/lib/nijomart/client";
 const BUSINESS = (process.env.NEXT_PUBLIC_NIJOMART_WHATSAPP ?? "").replace(/\D/g, "");
 
 function Verify() {
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const newDevice = params.get("device") === "new";
   const { user } = useMarket();
   const [code, setCode] = useState("");
   const task = useAction();
   const status = useLoad(user ? "status" + user.userId : "", () => read(api.GET("/auth/customer/status")));
   const text = "NIJO VERIFY " + code;
+  const done = status.value?.phoneVerified;
+  const asked = useRef(false);
+  const unverified = status.value && !status.value.phoneVerified;
+  const { run } = task;
+  useEffect(() => {
+    if (!unverified || asked.current) return;
+    asked.current = true;
+    void run(async () => setCode((await read(api.POST("/auth/customer/phone-verification"))).code));
+  }, [unverified, run]);
   if (user === null)
     return (
       <main className="nj-main nj-wrap nj-narrow nj-section nj-stack">
@@ -23,7 +34,7 @@ function Verify() {
         <Link className="nj-btn" href="/join?mode=login&next=/verify">Log in</Link>
       </main>
     );
-  const done = status.value?.phoneVerified;
+  const note = "NIJO NEW PHONE: I signed in on a new phone with " + (status.value?.phone ?? "my number");
   return (
     <main className="nj-main">
       <div className="nj-verify">
@@ -57,6 +68,11 @@ function Verify() {
           </a>
         )}
         {!done && code && !BUSINESS && <p className="nj-good">Our WhatsApp number is coming soon. You can shop without this step.</p>}
+        {done && newDevice && BUSINESS && (
+          <a className="nj-btn" href={`https://wa.me/${BUSINESS}?text=${encodeURIComponent(note)}`} target="_blank" rel="noopener noreferrer">
+            Tell us about this new phone on WhatsApp
+          </a>
+        )}
         <Link className="nj-btn nj-btn-line" href={next}>{done ? "Continue" : "Do it later and start shopping"}</Link>
       </div>
     </main>

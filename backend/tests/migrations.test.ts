@@ -36,7 +36,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     ).toBe('nijomart_test');
   });
 
-  it('applies migrations 1 to 24 and 30 to 49 on a fresh DB, verifies 80 public tables, and passes all SQL test suites', async () => {
+  it('applies migrations 1 to 24 and 30 to 50 on a fresh DB, verifies 80 public tables, and passes all SQL test suites', async () => {
     db = await createScratchDatabase(false);
 
     const firstRun = await runMigrations(db.pool, MIGRATIONS_DIR);
@@ -85,6 +85,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261225_000047_return_resolution_retry.sql',
       '20261226_000048_account_recovery.sql',
       '20261226_000049_customer_login_codes.sql',
+      '20261227_000050_customer_pin_only.sql',
     ]);
     expect(firstRun.skipped).toEqual([]);
 
@@ -136,6 +137,7 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
       '20261225_000047_return_resolution_retry.sql',
       '20261226_000048_account_recovery.sql',
       '20261226_000049_customer_login_codes.sql',
+      '20261227_000050_customer_pin_only.sql',
     ]);
 
     // 45 V1 tables + email_tokens + 6 from migration 4 + shop_fines + 3 admin tables + 5 account tables + delivery_returns + driver_problem_reports + seller_bill_runs + driver_offboarding_requests + cancelled_driver_payout_lines + two push tables = 68 public domain tables (plus schema_migrations with RLS enabled)
@@ -187,6 +189,8 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
   const onboardingFile = '20261224_000043_onboarding_and_role_grants.sql';
   const activationFile = '20261224_000045_operator_activation.sql';
   const manualCheckFile = '20261224_000046_driver_manual_checks.sql';
+  // Alters a table from migration 42, so it stays pending whenever that one does.
+  const pinFile = '20261227_000050_customer_pin_only.sql';
   const financeFiles = [
     '20261221_000033_seller_partial_hold.sql',
     '20261221_000034_structured_customer_claims.sql',
@@ -197,10 +201,10 @@ describe('Migrations and V1/V2 schema integrity (real Postgres)', () => {
     '20261221_000039_recovery_financial_allocation.sql',
   ];
   it.each([
-    {label:'existing anish (through 32)', pending:[pushFile,...financeFiles,indexFile,customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile]},
-    {label:'finance-only review (through 39)', pending:[pushFile,indexFile,customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile]},
-    {label:'all except index 41', pending:[indexFile,customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile]},
-    {label:'combined schema through 41', pending:[customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile]},
+    {label:'existing anish (through 32)', pending:[pushFile,...financeFiles,indexFile,customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile,pinFile]},
+    {label:'finance-only review (through 39)', pending:[pushFile,indexFile,customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile,pinFile]},
+    {label:'all except index 41', pending:[indexFile,customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile,pinFile]},
+    {label:'combined schema through 41', pending:[customerFile,onboardingFile,audienceFile,activationFile,manualCheckFile,pinFile]},
   ])('upgrades $label without changing existing device sessions', async ({pending}) => {
     db = await createScratchDatabase(false);
     const olderDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nijo-integration-upgrade-'));

@@ -54,6 +54,7 @@ import { SettingsService } from './services/settings.js';
 import { ConsoleMockSmsSender, type SmsSender } from './services/sms.js';
 
 export interface BuildAppOptions {
+  customerPinOnly?: boolean;
   pool: Pool;
   corsOrigin: string;
   otpPepper: string;
@@ -127,6 +128,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // Catalogue is also freshness-sensitive; apply the safe default to all API paths.
   app.addHook('onSend', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
   });
 
   // 1. Register error handler BEFORE CORS so 401/403/429/500 responses preserve CORS headers.
@@ -239,12 +244,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   }
   const onboarding = new OnboardingService(options.pool, settings, options.authTokenPepper, nowFn);
   const customerAuth = new CustomerAuthService(options.pool, settings, options.authTokenPepper, nowFn);
-  registerCustomerAuth(app, options.pool, options.authTokenPepper, nowFn, customerAuth, onboarding);
+  registerCustomerAuth(app, options.pool, options.authTokenPepper, nowFn, customerAuth, onboarding, options.customerPinOnly ?? process.env.CUSTOMER_PIN_ONLY === 'true');
   registerAccountRecovery(app, options.pool, options.authTokenPepper, nowFn,
     new AccountRecoveryService(options.pool, options.authTokenPepper, nowFn, async (phone) => {
       customerAuth.clearGuessLimit(phone);
       await onboarding.clearGuessLimit(phone);
-    }));
+    }, options.customerPinOnly ?? process.env.CUSTOMER_PIN_ONLY === 'true'
+      ? (phone, pin) => customerAuth.hashAccountPin(phone, pin) : undefined));
   registerOnboarding(app, options.pool, options.authTokenPepper, nowFn, onboarding,
     (userId) => driverAuthService.sendEmailCheck(userId));
   registerAuthRoutes(app, {

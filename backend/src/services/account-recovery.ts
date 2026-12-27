@@ -13,7 +13,7 @@ const badReset = () => new HttpError(400, 'Invalid or expired reset code.');
 
 // The sign-in that each scope can reset. No row means the account cannot be recovered this way.
 const CREDENTIAL: Record<RecoveryScope, string> = {
-  customer: `SELECT a.password_hash AS hash FROM users u JOIN customer_auth_accounts a ON a.user_id=u.id
+  customer: `SELECT coalesce(a.password_hash,a.pin_hash) AS hash FROM users u JOIN customer_auth_accounts a ON a.user_id=u.id
     WHERE u.id=$1 AND u.phone_verified_at IS NOT NULL`,
   seller: `SELECT c.password_hash AS hash FROM users u JOIN seller_credentials c ON c.user_id=u.id
     JOIN operator_role_grants g ON g.user_id=u.id AND g.role='seller' AND g.status='active' WHERE u.id=$1`,
@@ -32,7 +32,8 @@ export class AccountRecoveryService {
   private readonly limits = new Map<string, { count: number; until: number }>();
   private hashing = 0;
   constructor(private readonly pool: Pool, private readonly pepper: string, private readonly clock: () => number,
-    private readonly clearGuessLimits: (phone: string) => Promise<unknown>) {}
+    private readonly clearGuessLimits: (phone: string) => Promise<unknown>,
+    private readonly hashCustomerPin?: (phone: string, pin: string) => Promise<string>) {}
 
   private now() { return new Date(this.clock()); }
   private digest(purpose: string, value: string) { return hmacSha256Hex(this.pepper, 'recovery-' + purpose + ':' + value); }
@@ -159,19 +160,29 @@ export class AccountRecoveryService {
     return { ok: true as const };
   }
 
-  /** Sets the new password, ends that role's sessions and PINs, and never signs the person in. */
+  private async requiresPin(c: Pool | PoolClient, account: Case) {
+    if (account.scope !== 'customer' || !this.hashCustomerPin) return false;
+    const grant = await c.query(`SELECT 1 FROM operator_role_grants
+      WHERE user_id=$1 AND role IN ('driver','seller') AND status='active' LIMIT 1`, [account.user_id]);
+    return !grant.rowCount;
+  }
+
+  /** Sets the new credential, ends that role's sessions and PINs, and never signs the person in. */
   async reset(token: string, newPassword: string, ip: string) {
     this.rate('reset:' + ip, 20);
     const hash = this.digest('token', token);
     const found = (await this.pool.query<Case>(`SELECT * FROM account_recovery_cases
       WHERE token_hash=$1 AND status='authorized' AND token_expires_at>$2`, [hash, this.now()])).rows[0];
     if (!found) throw badReset();
+    // Account type determines the new credential, never the supplied text.
+    const pinReset = await this.requiresPin(this.pool, found);
+    if (pinReset && !/^\d{4}$/.test(newPassword)) throw new HttpError(400, 'Enter a four-digit customer PIN.');
     // A weak password is refused without using up the code.
-    if (passwordProblem(newPassword, found.phone)) throw new HttpError(400, PASSWORD_MESSAGE);
+    if (!pinReset && passwordProblem(newPassword, found.phone)) throw new HttpError(400, PASSWORD_MESSAGE);
     if (this.hashing >= 2) throw new RateLimitError(1);
     this.hashing++;
     let passwordHash: string;
-    try { passwordHash = await hashCredential(newPassword); } finally { this.hashing--; }
+    try { passwordHash = pinReset ? await this.hashCustomerPin!(found.phone, newPassword) : await hashCredential(newPassword); } finally { this.hashing--; }
 
     await transaction(this.pool, async (c) => {
       const r = await this.locked(c, found.id);
@@ -181,8 +192,9 @@ export class AccountRecoveryService {
       if (!live.rowCount || await this.credential(c, r.user_id, r.scope) !== r.credential_hash) throw badReset();
       await this.refuseActiveTrip(c, r);
       if (r.scope === 'customer') {
-        await c.query('UPDATE customer_auth_accounts SET password_hash=$2,failed_logins=0,locked_until=NULL WHERE user_id=$1',
-          [r.user_id, passwordHash]);
+        if (await this.requiresPin(c, r) !== pinReset) throw badReset();
+        await c.query(`UPDATE customer_auth_accounts SET password_hash=$2,pin_hash=$3,failed_logins=0,
+          locked_until=NULL WHERE user_id=$1`, [r.user_id, pinReset ? null : passwordHash, pinReset ? passwordHash : null]);
       } else if (r.scope === 'seller') {
         await c.query('UPDATE seller_credentials SET password_hash=$2 WHERE user_id=$1', [r.user_id, passwordHash]);
       } else {

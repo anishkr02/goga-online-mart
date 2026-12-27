@@ -11,6 +11,10 @@ import { auditedChange, page } from './admin-reviews.js';
 import { transaction } from '../services/dispatch.js';
 
 const idSchema = z.string().uuid();
+export const destinationPage = page.extend({
+  driverIds: z.string().max(30 * 37 - 1).refine(value =>
+    value.split(',').every(id => idSchema.safeParse(id).success), 'Expected up to 30 driver IDs').optional(),
+});
 const params = z.object({ id: idSchema });
 const text = (min: number, max: number) => z.string().trim().min(min).max(max);
 const reference = z.string().trim().regex(/^[A-Za-z0-9/_-]{6,40}$/)
@@ -211,8 +215,8 @@ export function registerManualDriverPayouts(app: FastifyInstance,pool: Pool,pepp
     });
   });
   app.get('/admin/driver-payout-destinations',read,async req=>{
-    requireEnabled(); const {limit,offset}=page.parse(req.query);
-    return (await pool.query('SELECT '+destColumns+' FROM payout_accounts WHERE driver_manual AND is_active ORDER BY (verified_at IS NOT NULL),created_at,id LIMIT $1 OFFSET $2',[limit,offset])).rows;
+    requireEnabled(); const {limit,offset,driverIds}=destinationPage.parse(req.query);
+    return (await pool.query('SELECT '+destColumns+' FROM payout_accounts WHERE driver_manual AND is_active AND ($3::uuid[] IS NULL OR owner_user_id=ANY($3::uuid[])) ORDER BY (verified_at IS NOT NULL),created_at,id LIMIT $1 OFFSET $2',[limit,offset,driverIds?.split(',') ?? null])).rows;
   });
   app.get('/admin/driver-payout-destinations/:id/details',write,async (req,reply)=>{
     const k=requireEnabled(),{id}=params.parse(req.params);

@@ -241,6 +241,51 @@ export class CustomerAuthService {
       });
     });
   }
+  // PIN-only mode: the 4-digit PIN is the account secret. It is peppered before hashing.
+  private accountPin(phone:string,pin:string) { return hmacSha256Hex(this.pepper,'customer-account-pin:'+phone+':'+pin); }
+  hashAccountPin(phone:string,pin:string) { pinPolicy(pin); return hashCredential(this.accountPin(phone,pin)); }
+  async registerPin(input:{phone:string;confirmPhone:string;fullName:string;pin:string;deviceId:string}, ip:string) {
+    if (input.phone !== input.confirmPhone) throw new HttpError(400,'Mobile numbers do not match.');
+    this.rate('register-ip',ip,30,3_600_000);
+    this.rate('register-phone',input.phone,5,3_600_000);
+    pinPolicy(input.pin);
+    const conflict=()=>new HttpError(409,'Unable to create account. Try existing sign-in or contact support.');
+    if ((await this.pool.query('SELECT 1 FROM users WHERE phone=$1',[input.phone])).rowCount) throw conflict();
+    return this.withHashSlot(async()=>{
+      const {sessionDays} = await this.settings.getOtpPolicy();
+      return transaction(this.pool,async c=>{
+        await this.phoneLock(c,input.phone);
+        const u=(await c.query<Customer>(`INSERT INTO users(phone,full_name) VALUES($1,$2)
+          ON CONFLICT(phone) DO NOTHING RETURNING id,phone,full_name,phone_verified_at`,[input.phone,input.fullName])).rows[0];
+        if (!u) throw conflict();
+        await c.query('INSERT INTO customer_auth_accounts(user_id,pin_hash) VALUES($1,$2)',[u.id,await this.hashAccountPin(input.phone,input.pin)]);
+        return this.issue(c,u,input.deviceId,input.pin,new Date(this.clock()+sessionDays*86_400_000));
+      });
+    });
+  }
+  // Works on any device. Wrong PINs are counted on the account: 15 minutes after 5, a day from 10 on.
+  async loginAccountPin(input:{phone:string;pin:string;deviceId:string}, ip:string) {
+    this.rate('account-pin',ip,30,600_000);
+    pinPolicy(input.pin);
+    const {sessionDays} = await this.settings.getOtpPolicy();
+    return this.withHashSlot(async()=>unwrap(await transaction<Outcome>(this.pool,async c=>{
+      await this.phoneLock(c,input.phone);
+      const u=(await c.query<Customer & {pin_hash:string;failed_logins:number;locked_until:Date|null}>(`SELECT u.id,u.phone,u.full_name,
+        u.phone_verified_at,a.pin_hash,a.failed_logins,a.locked_until FROM users u JOIN customer_auth_accounts a ON a.user_id=u.id
+        WHERE u.phone=$1 AND u.is_active AND u.deleted_at IS NULL AND a.pin_hash IS NOT NULL FOR UPDATE OF a,u`,[input.phone])).rows[0];
+      if (!u) {await verifyDummyCredential(input.pin);return denied();}
+      if (u.locked_until && +u.locked_until>this.clock()) return new RateLimitError(Math.ceil((+u.locked_until-this.clock())/1000));
+      if (!await verifyCredential(u.pin_hash,this.accountPin(u.phone,input.pin))) {
+        const n=u.failed_logins+1;
+        const wait=n>=10 ? 86_400_000 : n%5===0 ? LOCK_MS : 0;
+        await c.query('UPDATE customer_auth_accounts SET failed_logins=$2,locked_until=$3 WHERE user_id=$1',
+          [u.id,n,wait ? new Date(this.clock()+wait) : null]);
+        return denied();
+      }
+      await c.query('UPDATE customer_auth_accounts SET failed_logins=0,locked_until=NULL WHERE user_id=$1',[u.id]);
+      return this.issue(c,u,input.deviceId,input.pin,new Date(this.clock()+sessionDays*86_400_000));
+    })));
+  }
   async login(input:{phone:string;password:string;deviceId:string;pin?:string|undefined;deviceToken?:string|undefined}) {
     if (input.pin) pinPolicy(input.pin);
     const {key,bucket}=this.beginPasswordAttempt(input.phone,input.deviceId);
@@ -249,7 +294,7 @@ export class CustomerAuthService {
       // Wrong password traffic must not serialize the legitimate device's PIN sign-in.
       const u=(await this.pool.query<Account>(`SELECT u.id,u.phone,u.full_name,u.phone_verified_at,a.password_hash
         FROM users u JOIN customer_auth_accounts a ON a.user_id=u.id
-        WHERE u.phone=$1 AND u.is_active AND u.deleted_at IS NULL`,[input.phone])).rows[0];
+        WHERE u.phone=$1 AND u.is_active AND u.deleted_at IS NULL AND a.password_hash IS NOT NULL`,[input.phone])).rows[0];
       // Known devices (earlier sign-in + saved device secret) are never slowed by guessing against the account.
       const known=u ? await this.knownDevice(u.id,input.deviceId,input.deviceToken) : false;
       const gkey=this.guessKey(input.phone);
