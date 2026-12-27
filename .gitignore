@@ -45,3 +45,7 @@ backend/.env.*
 
 # typescript
 *.tsbuildinfo
+
+# Local rehearsal archives and certificate copies
+/.private-backups/
+/.private-ca.crt
