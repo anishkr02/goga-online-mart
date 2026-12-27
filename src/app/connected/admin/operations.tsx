@@ -1,4 +1,5 @@
 "use client";
+import { Pager, useAdminList, useLocalPage } from "./pagination";
 import { useState } from "react";
 import { api, read, rupees } from "@/lib/nijomart/client";
 import { field, form, Notice, useAction, useLoad } from "../shared";
@@ -13,10 +14,10 @@ function fmtDate(value: string | null) {
 
 export function OrdersPanel() {
   const [status, setStatus] = useState<"" | "pending_payment" | "placed" | "completed" | "cancelled">("");
-  const list = useLoad("admin-orders-" + status, () =>
+  const list = useAdminList("admin-orders-" + status, (query) =>
     read(
       api.GET("/admin/orders", {
-        params: { query: { limit: 50, offset: 0, ...(status ? { status } : {}) } },
+        params: { query: { ...query, ...(status ? { status } : {}) } },
       }),
     ),
   );
@@ -25,14 +26,14 @@ export function OrdersPanel() {
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>Orders ({rows.length})</h2>
+          <h2>Orders</h2>
           <p>Browse all marketplace orders and payment states.</p>
         </div>
         <div className="line">
           <select
             aria-label="Filter orders by status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as typeof status)}
+            onChange={(e) => { list.page.move(0); setStatus(e.target.value as typeof status); }}
             style={{ width: "auto" }}
           >
             <option value="">All statuses</option>
@@ -45,6 +46,7 @@ export function OrdersPanel() {
         </div>
       </div>
       <Notice text={list.error} />
+      <Pager label="Orders" page={list.page} count={list.value ? rows.length : undefined} />
       {!list.value ? (
         <p>Loading orders…</p>
       ) : rows.length === 0 ? (
@@ -75,8 +77,8 @@ export function OrdersPanel() {
 }
 
 export function RefundsPanel() {
-  const list = useLoad("admin-refunds", () =>
-    read(api.GET("/admin/refunds", { params: { query: { limit: 50, offset: 0 } } })),
+  const list = useAdminList("admin-refunds", (query) =>
+    read(api.GET("/admin/refunds", { params: { query } })),
   );
   const task = useAction();
   const [ok, setOk] = useState("");
@@ -85,12 +87,13 @@ export function RefundsPanel() {
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>Refunds ({rows.length})</h2>
+          <h2>Refunds</h2>
           <p>Monitor refunds and retry any failed refund with a reason.</p>
         </div>
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error || task.error} />
+      <Pager label="Refunds" page={list.page} count={list.value ? rows.length : undefined} disabled={task.busy} />
       {ok && <p className="success" role="status">{ok}</p>}
       {!list.value ? (
         <p>Loading refunds…</p>
@@ -133,20 +136,21 @@ export function RefundsPanel() {
 }
 
 export function IssuesPanel() {
-  const list = useLoad("admin-issues", () =>
-    read(api.GET("/admin/issues", { params: { query: { limit: 50, offset: 0 } } })),
+  const list = useAdminList("admin-issues", (query) =>
+    read(api.GET("/admin/issues", { params: { query } })),
   );
   const rows = list.value?.issues ?? [];
   return (
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>Customer issues ({rows.length})</h2>
+          <h2>Customer issues</h2>
           <p>Track missing or damaged item claims and their refund status.</p>
         </div>
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error} />
+      <Pager label="Issues" page={list.page} count={list.value ? rows.length : undefined} />
       {!list.value ? (
         <p>Loading issues…</p>
       ) : rows.length === 0 ? (
@@ -175,8 +179,8 @@ export function IssuesPanel() {
 }
 
 export function FinesPanel() {
-  const list = useLoad("admin-fines", () =>
-    read(api.GET("/admin/fines", { params: { query: { limit: 50, offset: 0 } } })),
+  const list = useAdminList("admin-fines", (query) =>
+    read(api.GET("/admin/fines", { params: { query } })),
   );
   const task = useAction();
   const [ok, setOk] = useState("");
@@ -185,12 +189,13 @@ export function FinesPanel() {
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>Seller fines ({rows.length})</h2>
+          <h2>Seller fines</h2>
           <p>Approve or waive pending shop fines after reviewing the seller&apos;s explanation.</p>
         </div>
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error || task.error} />
+      <Pager label="Fines" page={list.page} count={list.value ? rows.length : undefined} disabled={task.busy} />
       {ok && <p className="success" role="status">{ok}</p>}
       {!list.value ? (
         <p>Loading fines…</p>
@@ -246,12 +251,14 @@ export function FinesPanel() {
 
 export function AttemptsPanel() {
   const list = useLoad("admin-attempts", () => read(api.GET("/admin/attempts")));
-  const reports = useLoad("admin-problem-reports", () =>
-    read(api.GET("/admin/problem-reports", { params: { query: { limit: 30, offset: 0 } } })),
+  const reports = useAdminList("admin-problem-reports", (query) =>
+    read(api.GET("/admin/problem-reports", { params: { query } })),
+    30,
   );
   const task = useAction();
   const [ok, setOk] = useState("");
-  const attempts = list.value ?? [];
+  const attemptPage = useLocalPage(list.value);
+  const attempts = attemptPage.rows ?? [];
   const reportRows = reports.value?.reports ?? [];
   return (
     <div className="stack">
@@ -265,6 +272,7 @@ export function AttemptsPanel() {
         </div>
         <Notice text={list.error || task.error} />
         {ok && <p className="success" role="status">{ok}</p>}
+        <Pager label="Failed attempts" {...attemptPage} count={attempts.length} disabled={task.busy} />
         {!list.value ? (
           <p>Loading attempts…</p>
         ) : attempts.length === 0 ? (
@@ -312,12 +320,13 @@ export function AttemptsPanel() {
       <section className="panel stack">
         <div className="line spread">
           <div>
-            <h2>Driver problem reports ({reportRows.length})</h2>
+            <h2>Driver problem reports</h2>
             <p>Road, shop, or customer issues reported by drivers.</p>
           </div>
           <button type="button" className="quiet" onClick={reports.refresh}>Refresh</button>
         </div>
         <Notice text={reports.error} />
+        <Pager label="Problem reports" page={reports.page} count={reports.value ? reportRows.length : undefined} disabled={task.busy} />
         {!reports.value ? (
           <p>Loading reports…</p>
         ) : reportRows.length === 0 ? (

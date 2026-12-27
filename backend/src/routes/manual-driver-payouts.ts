@@ -11,7 +11,13 @@ import { auditedChange, page } from './admin-reviews.js';
 import { transaction } from '../services/dispatch.js';
 
 const idSchema = z.string().uuid();
-export const destinationPage = page.extend({
+const payoutPage = page.extend({
+  limit: z.coerce.number().int().min(1).max(30).default(30),
+});
+export const statementPage = payoutPage.extend({
+  pendingOffset: page.shape.offset.removeDefault().optional(),
+});
+export const destinationPage = payoutPage.extend({
   driverIds: z.string().max(30 * 37 - 1).refine(value =>
     value.split(',').every(id => idSchema.safeParse(id).success), 'Expected up to 30 driver IDs').optional(),
 });
@@ -249,8 +255,9 @@ export function registerManualDriverPayouts(app: FastifyInstance,pool: Pool,pepp
     });
   });
   app.get('/admin/driver-payouts',read,async req=>{
-    const {limit,offset}=page.parse(req.query),now=new Date(clock()),min=await minimum(pool);
-    const pending=(await pool.query(cycle+candidates,[now,null])).rows;
+    const {limit,offset,pendingOffset}=statementPage.parse(req.query),now=new Date(clock()),min=await minimum(pool);
+    // Only page the admin view. The settlement run must still process all eligible drivers.
+    const pending=(await pool.query(cycle+candidates+' LIMIT $3 OFFSET $4',[now,null,limit,pendingOffset ?? offset])).rows;
     const batches=(await pool.query(`SELECT id,owner_user_id AS "driverId",payout_account_id AS "destinationId",cutoff_at AS cutoff,due_at AS due,
       gross_paise AS gross,deductions_paise AS deductions,net_paise AS net,
       CASE WHEN status='ready' AND transfer_started_at IS NOT NULL THEN 'transfer_pending' ELSE status::text END AS status,

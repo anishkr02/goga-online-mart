@@ -46,6 +46,26 @@ describe('manual driver payout pilot (real Postgres, no transfers)',()=>{
     expect(r.statusCode,r.body).toBe(200);
   }
 
+  it('caps payout pages and pages pending drivers independently of statements', async()=>{
+    for (const path of ['/admin/driver-payouts','/admin/driver-payout-destinations']) {
+      expect((await req('GET',path+'?limit=31',adminToken)).statusCode).toBe(400);
+    }
+    await earning(50000);
+    await earning(60000,otherId);
+    const load = async (query:string) => {
+      const res=await req('GET','/admin/driver-payouts?limit=1&'+query,adminToken);
+      expect(res.statusCode,res.body).toBe(200);
+      return res.json().pending as {driverId:string}[];
+    };
+    const first=await load('offset=0');
+    const second=await load('offset=1');
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect([first[0]!.driverId,second[0]!.driverId].sort()).toEqual([driverId,otherId].sort());
+    expect(await load('offset=1&pendingOffset=0')).toEqual(first);
+    expect(await load('offset=0&pendingOffset=2')).toEqual([]);
+  });
+
   it('finds a verified destination beyond the first 30 without exposing other drivers', async()=>{
     const id=await submit();
     await verify(id);
