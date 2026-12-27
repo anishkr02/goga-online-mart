@@ -104,8 +104,8 @@ route(
 const customerIdentity = obj({id,phone:str,fullName:nullable,phoneVerified:bool});
 const customerSession = obj({...session,deviceToken:str.nullable(),user:customerIdentity});
 route('post /auth/customer/register','Register a prepaid-only customer without SMS OTP',guest,customerSession,{
-  body:customerAuth.customerRegisterBody,example:{phone:'+919876541221',confirmPhone:'+919876541221',fullName:'Synthetic Customer',password:'Example long password phrase',pin:'4286',deviceId:'example-device-id'},created:true,errors:[409],
-  note:'Both normalized phone entries must match. New account only; cannot overwrite existing identity. Phone verification is optional for prepaid orders.'});
+  body:customerAuth.customerRegisterBody,example:{phone:'+919876541221',confirmPhone:'+919876541221',fullName:'Synthetic Customer',password:'Example long password phrase',pin:'4286',deviceId:'example-device-id'},created:true,errors:[404,409],
+  note:'Disabled in PIN mode. Both normalized phone entries must match. New account only; cannot overwrite existing identity. Phone verification is optional for prepaid orders.'});
 route('post /auth/customer/login','Sign in with customer password',guest,customerSession,{
   body:customerAuth.customerLoginBody,example:{phone:'+919876541221',password:'Example long password phrase',deviceId:'example-device-id'},errors:[401],note:'Supply a new four-digit PIN only to enable quick login on this device. The web bridge adds the trusted-device secret automatically; devices that never signed in are slowed after repeated wrong passwords.'});
 route('post /auth/customer/login/pin','Quick login with trusted device secret and MPIN',guest,customerSession,{
@@ -1226,9 +1226,9 @@ route('post /admin/problem-reports/{id}/resolve','Resolve or dismiss a report wi
 route('post /auth/recovery/request','Start a forgotten-password case',guest,obj({code:str,expiresAt:time}),
   {body:accountRecovery.recoveryRequestBody,example:{phone:'+919876541221',scope:'customer'},errors:[429],
   note:'The same answer for every number. Send NIJO RECOVER and the code on WhatsApp from the registered number.'});
-route('post /auth/recovery/reset','Set a new password with a one-time reset code',guest,ok,
+route('post /auth/recovery/reset','Reset a credential with a one-time code',guest,ok,
   {body:accountRecovery.recoveryResetBody,example:{resetToken:'A'.repeat(43),newPassword:'Example-Passw0rd-phrase!'},errors:[400,409,429],
-  note:'Ends the sessions of that role only. Sign in again and set a new PIN.'});
+  note:'In PIN mode ordinary customers must supply four digits in newPassword. Active sellers and drivers use passwords even for their customer accounts. Replaces the previous credential and revokes sessions for this role only.'});
 route('get /admin/recovery/cases','Open recovery cases',support,list(obj({id,scope:str,phone:str,fullName:str.nullable(),status:str,attempts:n,createdAt:time,expiresAt:time,verifiedBy:id.nullable()})));
 route('post /admin/recovery/cases/{id}/verify','Match the WhatsApp sender and code',support,ok,
   {body:accountRecovery.recoveryVerifyBody,example:{senderPhone:'+919876541221',code:'7K3M-9QXA-2HNP-5TBC'},errors:[409],note:needsFresh});

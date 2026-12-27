@@ -34,7 +34,10 @@ export function registerCustomerAuth(app:FastifyInstance,pool:Pool,pepper:string
   const customer={preHandler:createRequireRole(pool,pepper,['customer'],clock)};
   const read={preHandler:adminGuard(pool,pepper,clock,['support','operations'])};
   const approve={preHandler:adminGuard(pool,pepper,clock,['support','operations'],true)};
-  app.post('/auth/customer/register',async(req,reply)=>reply.code(201).send(await service.register(customerRegisterBody.parse(req.body),req.rateLimitIp)));
+  app.post('/auth/customer/register',async(req,reply)=>{
+    if(pinOnly) throw new HttpError(404,'Password registration is switched off.');
+    return reply.code(201).send(await service.register(customerRegisterBody.parse(req.body),req.rateLimitIp));
+  });
   app.post('/auth/customer/login',async(req)=>service.login(customerLoginBody.parse(req.body)));
   app.post('/auth/customer/activate',async(req)=>service.activateCustomerLogin(customerActivateBody.parse(req.body),req.rateLimitIp));
   app.post('/admin/customer-logins',{preHandler:adminGuard(pool,pepper,clock,['operations'],true)},async(req,reply)=>{

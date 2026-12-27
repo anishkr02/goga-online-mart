@@ -3373,6 +3373,7 @@ phoneVerified: boolean;
 };
 };
 400: components["responses"]["Error400"];
+404: components["responses"]["Error404"];
 409: components["responses"]["Error409"];
 429: components["responses"]["Error429"];
 500: components["responses"]["Error500"];
