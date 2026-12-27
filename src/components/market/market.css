@@ -404,3 +404,10 @@
 @media (prefers-reduced-motion: reduce) {
   .nj *, .nj *::before, .nj *::after { animation: none !important; transition: none !important; }
 }
+
+.nj-auth-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.nj-auth-fields h1 + p { margin-top: 8px; }
+.nj-auth-fields .nj-pin { font-size: 22px; letter-spacing: .45em; font-variant-numeric: tabular-nums; }
+.nj-auth-fields .nj-reveal { align-self: flex-start; margin-top: -12px; }
+.nj-recovery-code { background: #e5f6ed; color: var(--deep-ink); border-radius: 18px; padding: 16px; text-align: center; }
+.nj-recovery-code strong { display: block; margin: 6px 0; font: 700 21px/1.4 monospace; overflow-wrap: anywhere; user-select: all; }
