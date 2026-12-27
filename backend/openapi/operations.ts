@@ -1167,7 +1167,7 @@ const manualState=z.enum(['ready','failed','paid','cancelled','transfer_pending'
 const manualResult=obj({id,status:manualState,net:money,destinationId:id,reference:nullable,repeated:bool,evidenceReference:str.optional(),reason:str.optional()});
 route('get /driver/payout-destination','Read masked destination and unpaid balance',driverSession,obj({enabled:bool,destination:manualDestination.nullable(),available:money,minimum:money,thresholdReached:bool}));
 route('put /driver/payout-destination','Submit encrypted payout destination for manual finance verification',driverSession,obj({id,kind:z.enum(['bank','upi'])}),{body:manual.driverDestination,example:{previous:null,kind:'bank',holderName:'Test Driver',accountNumber:'000000123456',ifsc:'TEST0000000'},errors:[403,409]});
-route('get /admin/driver-payout-destinations','List active masked payout destinations',finance,list(manualDestination),{query:page,errors:[403]});
+route('get /admin/driver-payout-destinations','List active masked payout destinations',finance,list(manualDestination),{query:manual.destinationPage,errors:[403]});
 route('get /admin/driver-payout-destinations/{id}/details','Retrieve active destination for fresh Finance review, audited',finance,obj({id,kind:z.enum(['bank','upi']),holderName:str,accountNumber:nullable,upiId:nullable,ifsc:nullable}),{errors:[403,404]});
 route('post /admin/driver-payout-destinations/{id}/decision','Verify ownership manually or reject a destination',finance,obj({id,status:z.enum(['verified','rejected']),reason:str}),{body:manual.destinationDecision,example:{action:'verify',method:'bank_evidence',reference:'EVIDENCE001',confirmedOwner:true,reason:'Ownership checked externally'},errors:[403,404,409]});
 route('get /admin/driver-payouts','Review real driver settlement eligibility and prepared statements',finance,obj({enabled:bool,now:time,minimum:money,pending:list(obj({...summary,count:n,destinationId:id.nullable(),legacy:bool,blocked:bool,eligible:bool})),batches:list(obj({...summary,id,destinationId:id,status:manualState,attempts:n,transferStartedAt:maybeTime,reference:nullable,paidAt:maybeTime,reason:nullable,overdue:bool}))}),{query:page});
@@ -1229,7 +1229,7 @@ route('post /auth/recovery/request','Start a forgotten-password case',guest,obj(
 route('post /auth/recovery/reset','Reset a credential with a one-time code',guest,ok,
   {body:accountRecovery.recoveryResetBody,example:{resetToken:'A'.repeat(43),newPassword:'Example-Passw0rd-phrase!'},errors:[400,409,429],
   note:'In PIN mode ordinary customers must supply four digits in newPassword. Active sellers and drivers use passwords even for their customer accounts. Replaces the previous credential and revokes sessions for this role only.'});
-route('get /admin/recovery/cases','Open recovery cases',support,list(obj({id,scope:str,phone:str,fullName:str.nullable(),status:str,attempts:n,createdAt:time,expiresAt:time,verifiedBy:id.nullable()})));
+route('get /admin/recovery/cases','Open recovery cases',support,list(obj({id,scope:str,phone:str,fullName:str.nullable(),status:str,attempts:n,createdAt:time,expiresAt:time,verifiedBy:id.nullable()})),{query:page});
 route('post /admin/recovery/cases/{id}/verify','Match the WhatsApp sender and code',support,ok,
   {body:accountRecovery.recoveryVerifyBody,example:{senderPhone:'+919876541221',code:'7K3M-9QXA-2HNP-5TBC'},errors:[409],note:needsFresh});
 route('post /admin/recovery/cases/{id}/authorize','Issue the one-time reset code',ops,obj({resetToken:str,expiresAt:time}),

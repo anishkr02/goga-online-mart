@@ -9854,6 +9854,7 @@ parameters: {
 query?: {
 limit?: number;
 offset?: number;
+driverIds?: string;
 };
 header?: never;
 path?: never;
@@ -11172,7 +11173,10 @@ ok: true;
 };
 getAdminRecoveryCases: {
 parameters: {
-query?: never;
+query?: {
+limit?: number;
+offset?: number;
+};
 header?: never;
 path?: never;
 cookie?: never;
@@ -11197,6 +11201,7 @@ verifiedBy: string | null;
 }[];
 };
 };
+400: components["responses"]["Error400"];
 401: components["responses"]["Error401"];
 403: components["responses"]["Error403"];
 429: components["responses"]["Error429"];
