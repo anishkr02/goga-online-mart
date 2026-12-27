@@ -70,6 +70,13 @@ describe('Health, generic error bodies, and CORS headers on errors (real Postgre
       headers: { origin: ORIGIN },
     });
     expect(boomRes.statusCode).toBe(500);
+    for (const response of [unauthRes, boomRes]) {
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['x-content-type-options']).toBe('nosniff');
+      expect(response.headers['x-frame-options']).toBe('DENY');
+      expect(response.headers['referrer-policy']).toBe('no-referrer');
+      expect(response.headers['content-security-policy']).toContain("default-src 'none'");
+    }
     expect(boomRes.json()).toEqual({ error: 'Internal server error' });
     expect(boomRes.body).not.toContain('sensitive');
     expect(boomRes.headers['access-control-allow-origin']).toBe(ORIGIN);
