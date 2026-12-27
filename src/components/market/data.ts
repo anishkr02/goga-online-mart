@@ -76,7 +76,8 @@ export async function isInsideArea(pin: Pin): Promise<boolean> {
   const page = await read(
     api.GET("/catalogue/shops", { params: { query: { ...pinQuery(pin), limit: 1 } } }),
   );
-  return page.deliveryArea?.inside ?? false;
+  if (typeof page.deliveryArea?.inside !== "boolean") throw Error("Delivery area unavailable. Please retry.");
+  return page.deliveryArea.inside;
 }
 
 const PAGE = 50;

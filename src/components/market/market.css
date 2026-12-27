@@ -272,7 +272,10 @@
 .nj-map .leaflet-container { position: absolute; inset: 0; font: inherit; }
 .nj-map-pin { position: absolute; left: 50%; top: 50%; width: 46px; height: 58px; margin: -56px 0 0 -23px; z-index: 600; pointer-events: none; }
 .nj-map .nj-round { position: absolute; left: 16px; top: 14px; z-index: 610; box-shadow: 0 2px 10px rgb(16 41 45 / 0.2); }
-.nj-locate { position: absolute; right: 16px; bottom: 44px; z-index: 610; height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: #fff; color: var(--deep); font-weight: 700; box-shadow: 0 2px 10px rgb(16 41 45 / 0.2); }
+.nj-map .leaflet-bottom { bottom: 30px; }
+.nj-map .leaflet-control-attribution { font-size: 12px; background: #fff; padding: 2px 6px; }
+.nj-map .leaflet-control-attribution a { color: #084955; text-decoration: underline; }
+.nj-locate { position: absolute; right: 16px; bottom: 64px; z-index: 610; height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: #fff; color: var(--deep); font-weight: 700; box-shadow: 0 2px 10px rgb(16 41 45 / 0.2); }
 .nj-sheet { position: relative; z-index: 2; margin-top: -26px; background: var(--page); border-radius: 26px 26px 0 0; padding-top: 22px; }
 .nj-sheet h1 { font-size: 26px; }
 
