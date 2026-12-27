@@ -44,6 +44,7 @@ describe('delivery quote endpoint (real Postgres)', () => {
   let settingsService: SettingsService | undefined;
 
   beforeEach(async () => {
+    vi.stubEnv('GST_REGISTERED', 'true');
     db = await createScratchDatabase(true);
     nowMs = Date.now();
     fakeDistances = new Map();
@@ -61,6 +62,7 @@ describe('delivery quote endpoint (real Postgres)', () => {
 
   afterEach(async () => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     await db.cleanup();
   });
 
