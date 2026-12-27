@@ -342,7 +342,8 @@ export class QuoteService {
     if (!Number.isSafeInteger(deliveryFee)) {
       throw new RangeError('Delivery fee exceeds the safe integer range');
     }
-    const gst = gstPaise(snapshot.pricingRules.rules, platformFee, deliveryFee);
+    // An unregistered business must not collect GST.
+    const gst = process.env.GST_REGISTERED === 'false' ? 0 : gstPaise(snapshot.pricingRules.rules, platformFee, deliveryFee);
     const totals = orderTotals({
       itemsTotal,
       platformFee,

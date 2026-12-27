@@ -1239,3 +1239,7 @@ route('post /admin/customer-logins','Issue a one-time code for a seller or drive
   {body:customerAuth.customerLoginIssueBody,example:{phone:'+919876541221',requestedFromThisNumber:true},errors:[403,404,409],note:needsFresh});
 route('post /auth/customer/activate','Use a one-time code to set a customer password and PIN',guest,customerSession,
   {body:customerAuth.customerActivateBody,example:{code:'7K3M-9QXA-2HNP-5TBC',password:'Example-Passw0rd-phrase!',pin:'4286',deviceId:'example-device-id'},errors:[400,401,429]});
+route('post /auth/customer/pin/register','Create a PIN-only customer account',guest,customerSession,
+  {body:customerAuth.customerPinRegisterBody,example:{phone:'+919876541221',confirmPhone:'+919876541221',fullName:'Example',pin:'4286',deviceId:'example-device-id'},created:true,errors:[400,404,409,429],note:'Only when PIN-only mode is on.'});
+route('post /auth/customer/pin/login','Sign in with mobile number and PIN',guest,customerSession,
+  {body:customerAuth.customerPinLoginBody,example:{phone:'+919876541221',pin:'4286',deviceId:'example-device-id'},errors:[400,401,404,429],note:'Only when PIN-only mode is on.'});

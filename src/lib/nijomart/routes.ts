@@ -1039,5 +1039,15 @@ export const routes = [
     "POST",
     "/auth/customer/activate",
     "public"
+  ],
+  [
+    "POST",
+    "/auth/customer/pin/register",
+    "public"
+  ],
+  [
+    "POST",
+    "/auth/customer/pin/login",
+    "public"
   ]
 ] as const;

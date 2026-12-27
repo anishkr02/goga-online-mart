@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { routes } from "@/lib/nijomart/routes";
 import { trustedVisitor, signVisitor } from "@/lib/nijomart/bridge-ip";
 
-const sessionPaths = new Set(["/auth/customer/activate",
+const sessionPaths = new Set(["/auth/customer/pin/register","/auth/customer/pin/login","/auth/customer/activate",
   "/auth/otp/verify",
   "/auth/customer/register",
   "/auth/customer/login",
@@ -15,7 +15,7 @@ const sessionPaths = new Set(["/auth/customer/activate",
   "/admin/auth/login",
   "/admin/auth/reauthenticate",
 ]);
-const customerSessionPaths = new Set(["/auth/customer/activate","/auth/customer/register","/auth/customer/login","/auth/customer/login/pin"]);
+const customerSessionPaths = new Set(["/auth/customer/pin/register","/auth/customer/pin/login","/auth/customer/activate","/auth/customer/register","/auth/customer/login","/auth/customer/login/pin"]);
 // Replies that carry a trusted-device secret, and the cookie that keeps it out of page scripts.
 const sellerSessionPaths = new Set(["/auth/operator/activate","/auth/seller/login","/auth/seller/login/pin"]);
 const logoutPaths = new Set(["/auth/logout", "/admin/auth/logout"]);

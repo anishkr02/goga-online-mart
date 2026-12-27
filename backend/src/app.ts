@@ -54,6 +54,7 @@ import { SettingsService } from './services/settings.js';
 import { ConsoleMockSmsSender, type SmsSender } from './services/sms.js';
 
 export interface BuildAppOptions {
+  customerPinOnly?: boolean;
   pool: Pool;
   corsOrigin: string;
   otpPepper: string;
@@ -239,12 +240,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   }
   const onboarding = new OnboardingService(options.pool, settings, options.authTokenPepper, nowFn);
   const customerAuth = new CustomerAuthService(options.pool, settings, options.authTokenPepper, nowFn);
-  registerCustomerAuth(app, options.pool, options.authTokenPepper, nowFn, customerAuth, onboarding);
+  registerCustomerAuth(app, options.pool, options.authTokenPepper, nowFn, customerAuth, onboarding, options.customerPinOnly ?? process.env.CUSTOMER_PIN_ONLY === 'true');
   registerAccountRecovery(app, options.pool, options.authTokenPepper, nowFn,
     new AccountRecoveryService(options.pool, options.authTokenPepper, nowFn, async (phone) => {
       customerAuth.clearGuessLimit(phone);
       await onboarding.clearGuessLimit(phone);
-    }));
+    }, options.customerPinOnly ?? process.env.CUSTOMER_PIN_ONLY === 'true'
+      ? (phone, pin) => customerAuth.hashAccountPin(phone, pin) : undefined));
   registerOnboarding(app, options.pool, options.authTokenPepper, nowFn, onboarding,
     (userId) => driverAuthService.sendEmailCheck(userId));
   registerAuthRoutes(app, {
