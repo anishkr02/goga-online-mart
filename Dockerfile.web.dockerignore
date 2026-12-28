@@ -13,3 +13,5 @@
 **/.env*
 **/*.pem
 **/*.key
+
+!tooling/lint/package.json

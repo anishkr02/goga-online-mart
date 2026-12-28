@@ -57,6 +57,15 @@ Open [localhost:3000](http://localhost:3000). Some legacy screens require their 
 
 For the API, follow [backend setup](backend/README.md) in a second terminal. Tests use a dedicated scratch database. No Google key or Cashfree account is needed for the automated suite.
 
+### Compiler and lint dependencies
+
+The app and backend use TypeScript 7.1.2. The root lint command runs ESLint 10.17.0. Use `npm ci` at the root and `npm ci --prefix backend` for the API. Each command installs its private tooling workspace from the corresponding lockfile.
+
+- `backend/openapi` uses TypeScript 5.9.3 because openapi-typescript needs the JavaScript compiler API.
+- `tooling/lint` keeps Next's lint plugins with TypeScript 5.9.3 and their ESLint 9 peer dependency. Keep ts-api-utils with that compiler when refreshing the lockfile. Moving it to the app compiler breaks lint even if npm accepts the version range.
+
+After changing these dependencies, run `npm run lint`, `npm run typecheck`, `npm run api:check` and `npm --prefix backend run typecheck`. Docker skips the tooling workspaces during the image builds.
+
 | Path | Start here when you need to… |
 |---|---|
 | [backend/src](backend/src) | Follow server behaviour from routes to services |

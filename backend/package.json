@@ -33,10 +33,12 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "openapi-fetch": "^0.17.0",
-    "openapi-typescript": "^7.13.0",
     "swagger-ui-dist": "^5.36.0",
     "tsx": "^4.23.16",
-    "typescript": "^5.7.3",
+    "typescript": "7.1.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "workspaces": [
+    "openapi"
+  ]
 }
