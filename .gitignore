@@ -49,3 +49,6 @@ backend/.env.*
 # Local rehearsal archives and certificate copies
 /.private-backups/
 /.private-ca.crt
+
+/scripts/browser/node_modules/
+/.private-ops/

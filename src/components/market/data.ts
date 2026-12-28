@@ -20,13 +20,22 @@ export type Sort = "relevance" | "price_asc" | "price_desc" | "newest";
 
 /* The backend allows a limited number of requests a minute for each visitor, so
    answers that rarely change are kept for a short time. */
+const MAX_CACHED_QUERIES = 96;
 const memory = new Map<string, { at: number; value: Promise<unknown> }>();
 function remember<T>(key: string, ms: number, load: () => Promise<T>): Promise<T> {
   const hit = memory.get(key);
   if (hit && Date.now() - hit.at < ms) return hit.value as Promise<T>;
+  // Replace expired entries and evict oldest searches on long sessions.
+  memory.delete(key);
+  if (memory.size >= MAX_CACHED_QUERIES) {
+    const oldest = memory.keys().next().value;
+    if (oldest !== undefined) memory.delete(oldest);
+  }
   const value = load();
   memory.set(key, { at: Date.now(), value });
-  value.catch(() => memory.delete(key));
+  value.catch(() => {
+    if (memory.get(key)?.value === value) memory.delete(key);
+  });
   return value;
 }
 export function forget() {

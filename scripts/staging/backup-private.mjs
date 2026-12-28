@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const folder = join(root, ".private-backups");
+const folder = process.env.PRIVATE_AUTOMATED_BACKUP === "1"
+  ? join(root, ".private-ops", "verified") : join(root, ".private-backups");
 mkdirSync(folder, { recursive: true, mode: 0o700 });
 const name = "verify_" + randomUUID().replaceAll("-", "");
 const dump = join(folder, name + ".partial");

@@ -414,3 +414,11 @@
 .nj-auth-fields .nj-reveal { align-self: flex-start; margin-top: -12px; }
 .nj-recovery-code { background: #e5f6ed; color: var(--deep-ink); border-radius: 18px; padding: 16px; text-align: center; }
 .nj-recovery-code strong { display: block; margin: 6px 0; font: 700 21px/1.4 monospace; overflow-wrap: anywhere; user-select: all; }
+
+/* Keep long customer text and touch controls within small screens. */
+.nj-auth-fields, .nj-address .nj-sheet { overflow-wrap: anywhere; }
+.nj-auth-fields input, .nj-address .nj-field input { min-width: 0; box-sizing: border-box; }
+@media (max-width: 420px) {
+  .nj-address .nj-chip { min-height: 44px; }
+  .nj-auth-fields .nj-btn { white-space: normal; height: auto; min-height: 48px; }
+}

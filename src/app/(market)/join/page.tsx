@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { DuskSky, Shopfront } from "@/components/market/art";
 import { ACTIVE_SEASON, SEASONS } from "@/components/market/season";
 import { safeNext, useAction, useMarket } from "@/components/market/state";
@@ -63,6 +63,27 @@ function JoinForm() {
   const [show, setShow] = useState(false);
   const task = useAction();
   const same = again.length === 10 && again === phone;
+
+  useEffect(() => {
+    function conceal() {
+      if (document.hidden) setShow(false);
+    }
+    function clearSecrets() {
+      setShow(false);
+      setPin("");
+      setConfirmPin("");
+      setPassword("");
+      setResetToken("");
+      setCode("");
+      setRecoveryCode(null);
+    }
+    document.addEventListener("visibilitychange", conceal);
+    window.addEventListener("pagehide", clearSecrets);
+    return () => {
+      document.removeEventListener("visibilitychange", conceal);
+      window.removeEventListener("pagehide", clearSecrets);
+    };
+  }, []);
 
   function go(to: Step) {
     task.setError("");
