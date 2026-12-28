@@ -1,18 +1,57 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directories: ["/", "/backend", "/driver-app"]
+    directory: "/"
     schedule:
       interval: weekly
+    groups:
+      web-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: npm
+    directory: "/backend"
+    schedule:
+      interval: weekly
+    groups:
+      backend-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: npm
+    directory: "/driver-app"
+    schedule:
+      interval: weekly
+    groups:
+      driver-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        exclude-patterns: ["react", "@types/react", "react-native", "expo", "expo-*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      actions-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: docker
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      images-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: docker-compose
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      compose-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
