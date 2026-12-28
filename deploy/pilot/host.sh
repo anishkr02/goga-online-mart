@@ -72,6 +72,8 @@ case "${1:-}" in
     backup
     restore_test
     rest forget --tag pilot --host nijomart-pilot --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune
+    # Reclaim dead tuples and refresh planner statistics without deleting business records.
+    db vacuumdb -U postgres --analyze --skip-locked -d nijomart_pilot
     heartbeat backup ;;
   restore-test) restore_test ;;
   deploy|rollback)

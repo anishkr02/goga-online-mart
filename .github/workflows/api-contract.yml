@@ -10,6 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: bash -n deploy/pilot/install.sh && bash -n deploy/pilot/host.sh
+      - run: node scripts/staging/team-api.mjs
+      - run: node scripts/staging/drill-pilot.mjs
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10

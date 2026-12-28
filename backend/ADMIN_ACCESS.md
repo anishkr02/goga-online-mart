@@ -4,6 +4,14 @@ This backend supports invite-only administrators. Migration 11 creates `admin_ac
 
 **Upgrade impact** — Existing device tokens and the legacy `users.is_admin` flag alone no longer authorize admin routes. Enroll a Super Admin before relying on shop approvals. There is no automatic account conversion.
 
+## First operator with SMS disabled
+
+Use only on a fresh database before the first admin is enrolled. Independently identify the intended operator and verify their email, customer UUID and phone against your approved operator list. Have them register and request phone verification in the customer interface. Read the sender number directly from the incoming WhatsApp conversation on the designated team account. Never accept a forwarded code or a number supplied in the message body.
+
+In a private interactive backend terminal, run `node dist/admin-bootstrap.js --verify-sender <user-uuid> <admin-email>`. Enter the actual sender number in +91 format and the current six-digit challenge. Input is visible in the terminal. Disable recording and never share the output. The existing challenge expiry, sender comparison, attempt limit and audit log apply. This path closes when an admin exists. It does not directly grant a role. If phone verification succeeded but the invite failed, use the ordinary verified-user command without the flag.
+
+Deliver the one-time invitation privately and complete password and authenticator enrollment below. Release access remains blocked until the operator tests login and a second trusted admin is available.
+
 ## Local setup
 
 1. From `backend`, configure the usual local database and peppers in your private `.env`. Check that `DATABASE_URL` points to your development database before running `npm run migrate`. Automated tests use a separate `TEST_DATABASE_URL` ending in `_test`.

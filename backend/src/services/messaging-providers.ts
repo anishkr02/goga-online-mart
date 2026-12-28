@@ -58,7 +58,7 @@ export class BrevoEmailSender implements EmailSender {
           sender: { email: this.senderEmail, name: this.senderName },
           to: [{ email: to }],
           subject,
-          textContent: subject + ':\n' + link + '\n\nIf you did not request this, you can ignore this email.',
+          textContent: [subject, purpose === 'verify_email' ? 'Confirm your email address using this private link:' : 'Choose a new password using this private link:', link, 'Do not forward this link. If you did not request this, ignore this email.'].join('\n\n'),
         }),
       });
       if (response.status !== 201) throw new Error();
