@@ -46,7 +46,7 @@ The web project uses Next.js 15 and React 19. The separate Node.js backend uses 
 
 ## Run locally
 
-For the web preview, start in the repository root with Node.js 20+ and npm.
+For the web preview, start in the repository root with Node.js 22 and npm.
 
 ```powershell
 npm install
