@@ -124,3 +124,16 @@
   .adm-nav button { flex: 0 0 auto; width: auto; white-space: nowrap; padding: 0 14px; }
   .admin-page .columns, .admin-page .adm-grid-2 { grid-template-columns: 1fr; }
 }
+
+.admin-page .adm-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-block: 8px;
+  border-block: 1px solid var(--adm-line);
+}
+.admin-page .adm-pager span { text-align: center; font-weight: 700; color: var(--adm-teal-ink); }
+.admin-page .adm-pager small { display: block; color: var(--adm-muted); font-weight: 500; }
+.admin-page .adm-pager button.quiet { min-height: 44px; width: auto; padding: 8px 12px; }

@@ -1,0 +1,91 @@
+name: nijomart-private
+services:
+  db:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_USER: nijomart
+      POSTGRES_PASSWORD: ${PRIVATE_DB_PASSWORD:?run the private setup script}
+      POSTGRES_DB: nijomart_staging
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nijomart", "-d", "nijomart_staging", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 15
+    restart: unless-stopped
+  migrate:
+    image: nijomart-private-backend:local
+    build: &backend-build
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      DATABASE_URL: &dburl postgresql://nijomart:${PRIVATE_DB_PASSWORD:?required}@db:5432/nijomart_staging
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["node", "dist/db/migrate-cli.js"]
+  backend:
+    image: nijomart-private-backend:local
+    build: *backend-build
+    environment:
+      NODE_ENV: staging
+      HOST: 127.0.0.1
+      PORT: 4000
+      DATABASE_URL: *dburl
+      OTP_PEPPER: ${PRIVATE_OTP_PEPPER:?required}
+      AUTH_TOKEN_PEPPER: ${PRIVATE_AUTH_PEPPER:?required}
+      ADMIN_TOTP_KEY: ${PRIVATE_TOTP_KEY:?required}
+      NIJOMART_BRIDGE_IP_SECRET: ${PRIVATE_BRIDGE_SECRET:?required}
+      CUSTOMER_PIN_ONLY: "true"
+      TRUST_PROXY: "false"
+      LOCAL_STAGING_AUTH: "true"
+      ALLOW_MOCK_MESSAGING: "true"
+      SMS_PROVIDER: mock
+      EMAIL_PROVIDER: mock
+      PAYMENT_PROVIDER: "off"
+      CORS_ORIGIN: https://localhost:18443
+      APP_BASE_URL: https://localhost:18443
+    tmpfs:
+      - /tmp/nijomart-staging-auth:uid=1000,gid=1000,mode=0700,size=1m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    restart: unless-stopped
+  web:
+    image: nijomart-private-web:local
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        NEXT_PUBLIC_CUSTOMER_PIN_ONLY: "true"
+    # Share loopback with Fastify. Its HTTP port stays private.
+    network_mode: service:backend
+    environment:
+      NIJOMART_WEB_BRIDGE_ENABLED: "true"
+      NIJOMART_WEB_ORIGIN: https://localhost:18443
+      NIJOMART_API_ORIGIN: http://127.0.0.1:4000
+      NIJOMART_TRUSTED_IP_HEADER: x-real-ip
+      NIJOMART_BRIDGE_IP_SECRET: ${PRIVATE_BRIDGE_SECRET:?required}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+  edge:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+      - "127.0.0.1:18443:18443"
+    volumes:
+      - ./deploy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  dbdata:
+  certificates:

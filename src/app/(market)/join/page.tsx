@@ -1,14 +1,22 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { DuskSky, Shopfront } from "@/components/market/art";
 import { ACTIVE_SEASON, SEASONS } from "@/components/market/season";
 import { safeNext, useAction, useMarket } from "@/components/market/state";
 import { Notice } from "@/components/market/ui";
 import { api, ApiError, read } from "@/lib/nijomart/client";
 
+const business = (process.env.NEXT_PUBLIC_NIJOMART_WHATSAPP ?? "").replace(/\D/g, "");
 const digits = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
+
+function checkNewPin(pin: string, confirmation: string) {
+  if (!/^\d{4}$/.test(pin)) throw Error("Enter a 4-digit PIN.");
+  if (/^(\d{2})\1$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin))
+    throw Error("Choose a PIN without repeating pairs or consecutive digits.");
+  if (pin !== confirmation) throw Error("The PINs do not match. Enter the same PIN twice.");
+}
 /** Accepts pasted numbers such as +91 98765 43210. */
 const mobile = (v: string) => {
   const d = v.replace(/\D/g, "");
@@ -39,13 +47,15 @@ function JoinForm() {
   const next = safeNext(params.get("next"));
   const initialMode = params.get("mode");
   const [step, setStep] = useState<Step>(
-    initialMode === "login" ? "login" : initialMode === "activate" ? "activate" : initialMode === "recover" ? "recover" : "number",
+    initialMode === "reset" ? "reset" : initialMode === "login" ? "login" : initialMode === "activate" ? "activate" : initialMode === "recover" ? "recover" : "number",
   );
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [again, setAgain] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [usePin, setUsePin] = useState(PIN_ONLY && initialMode !== "activate");
   const [code, setCode] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [recoveryCode, setRecoveryCode] = useState<{ code: string; expiresAt: string } | null>(null);
@@ -54,16 +64,48 @@ function JoinForm() {
   const task = useAction();
   const same = again.length === 10 && again === phone;
 
+  useEffect(() => {
+    function conceal() {
+      if (document.hidden) setShow(false);
+    }
+    function clearSecrets() {
+      setShow(false);
+      setPin("");
+      setConfirmPin("");
+      setPassword("");
+      setResetToken("");
+      setCode("");
+      setRecoveryCode(null);
+    }
+    document.addEventListener("visibilitychange", conceal);
+    window.addEventListener("pagehide", clearSecrets);
+    return () => {
+      document.removeEventListener("visibilitychange", conceal);
+      window.removeEventListener("pagehide", clearSecrets);
+    };
+  }, []);
+
   function go(to: Step) {
     task.setError("");
     setInfo("");
     setAgain("");
+    setResetToken("");
+    setShow(false);
+    setConfirmPin("");
     setPassword("");
     setPin("");
     setCode("");
     setRecoveryCode(null);
+    if (to === "number") setUsePin(PIN_ONLY);
     setStep(to);
   }
+  function switchCredential() {
+    const token = resetToken;
+    go(step);
+    if (step === "reset") setResetToken(token);
+    setUsePin(!usePin);
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     void task.run(async () => {
@@ -84,24 +126,23 @@ function JoinForm() {
         return;
       }
       if (step === "recover") {
+        if (recoveryCode) return;
         if (!isMobile(phone)) throw Error("Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.");
         const res = await read(api.POST("/auth/recovery/request", { body: { phone, scope: "customer" } }));
         setRecoveryCode(res);
         return;
       }
       if (step === "reset") {
-        if (resetToken.trim().length < 16) throw Error("Paste the reset token sent by the NijoMart team.");
-        if (!(PIN_ONLY && /^\d{4}$/.test(password)) && (password.length < 8 || password.length > 128))
-          throw Error(PIN_ONLY ? "Your new PIN needs 4 digits." : "Your new password needs 8–128 characters.");
-        await read(
-          api.POST("/auth/recovery/reset", {
-            body: { resetToken: resetToken.trim(), newPassword: password },
-          }),
-        );
-        setInfo(PIN_ONLY ? "PIN updated. You can now log in." : "Password updated. You can now log in with your new password.");
-        setStep("login");
-        setPassword("");
-        setResetToken("");
+        if (!/^[A-Za-z0-9_-]{43}$/.test(resetToken.trim()))
+          throw Error("Paste the complete reset token from the team, not the WhatsApp code.");
+        if (usePin) checkNewPin(pin, confirmPin);
+        else if (password.length < 8 || password.length > 128)
+          throw Error("Your new password needs 8–128 characters.");
+        await read(api.POST("/auth/recovery/reset", {
+          body: { resetToken: resetToken.trim(), newPassword: usePin ? pin : password },
+        }));
+        go("login");
+        setInfo(usePin ? "PIN updated. Log in with your new PIN." : "Password updated. Log in with your new password.");
         return;
       }
       if (!isMobile(phone)) throw Error("Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.");
@@ -110,16 +151,24 @@ function JoinForm() {
         setStep("again");
         return;
       }
-      if (step === "login" && PIN_ONLY) {
+      if (step === "login" && usePin) {
         if (pin.length !== 4) throw Error("Your PIN needs 4 digits.");
-        let firstTime = false;
-        try { firstTime = !localStorage.getItem("nm.device"); } catch {}
+        // A failed attempt also creates a device ID. Only remember successful sign-ins.
+        let firstTime = true;
+        try { firstTime = localStorage.getItem("nm.pinSignedIn") !== "yes"; } catch {}
         try {
           await read(api.POST("/auth/customer/pin/login", { body: { phone, pin, deviceId: deviceId() } }));
         } catch (err) {
-          if (err instanceof ApiError && err.status === 401) throw Error("That number or PIN is not right.");
+          if (err instanceof ApiError && (err.status === 401 || err.status === 429)) {
+            setPin("");
+            setShow(false);
+            throw Error(err.status === 429
+              ? "Too many attempts. Wait before trying again or use Forgot PIN."
+              : "Check your mobile number and PIN, or choose Forgot PIN.");
+          }
           throw err;
         }
+        try { localStorage.setItem("nm.pinSignedIn", "yes"); } catch {}
         refreshUser();
         router.replace(firstTime ? "/verify?device=new&next=" + encodeURIComponent(next) : next);
         return;
@@ -137,7 +186,7 @@ function JoinForm() {
       }
       if (!same) throw Error("The two numbers are different.");
       if (PIN_ONLY) {
-        if (pin.length !== 4) throw Error("Your PIN needs 4 digits.");
+        checkNewPin(pin, confirmPin);
         try {
           await read(
             api.POST("/auth/customer/pin/register", {
@@ -149,6 +198,7 @@ function JoinForm() {
             throw Error("This number cannot be registered. If you already have an account, please log in.");
           throw err;
         }
+        try { localStorage.setItem("nm.pinSignedIn", "yes"); } catch {}
         refreshUser();
         router.replace("/verify?next=" + encodeURIComponent(next));
         return;
@@ -192,11 +242,29 @@ function JoinForm() {
     );
 
   const pinBox = (
-    <label className="nj-field">
-      {step === "login" ? "Your 4-digit PIN" : "Pick a 4-digit PIN"}
-      <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value, 4))} />
-      {step !== "login" && <small>Not easy ones like 1234 or 1111.</small>}
-    </label>
+    <>
+      <label className="nj-field">
+        {step === "login" ? "Your 4-digit PIN" : step === "reset" ? "New 4-digit PIN" : "Pick a 4-digit PIN"}
+        <input className="nj-pin" type={show ? "text" : "password"} required inputMode="numeric" maxLength={4}
+          autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value, 4))} />
+      </label>
+      {step !== "login" && (
+        <label className="nj-field">
+          Confirm your PIN
+          <input className="nj-pin" type={show ? "text" : "password"} required inputMode="numeric" maxLength={4}
+            autoComplete="off" value={confirmPin} onChange={(e) => setConfirmPin(digits(e.target.value, 4))} />
+          <small>Avoid patterns like 1234, 1111 or 1212.</small>
+        </label>
+      )}
+      <button type="button" className="nj-btn-text nj-reveal" aria-pressed={show} onClick={() => setShow(!show)}>
+        {show ? "Hide PIN" : "Show PIN"}
+      </button>
+    </>
+  );
+  const credentialSwitch = PIN_ONLY && (
+    <button type="button" className="nj-btn nj-btn-line" onClick={switchCredential}>
+      {usePin ? "Use a password instead" : "Use a customer PIN instead"}
+    </button>
   );
   const passwordBox = (
     <label className="nj-field">
@@ -222,7 +290,8 @@ function JoinForm() {
     </button>
   );
   return (
-    <form className="nj-stack" onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate aria-busy={task.busy}>
+      <fieldset disabled={task.busy} className="nj-stack nj-auth-fields">
       {step === "number" && (
         <>
           <div>
@@ -247,7 +316,7 @@ function JoinForm() {
           <h1>Type your number again</h1>
           <label className="nj-field">
             Same mobile number
-            <input type="tel" inputMode="numeric" autoComplete="off" autoFocus placeholder="10-digit number" value={again} onChange={(e) => setAgain(mobile(e.target.value))} />
+            <input type="tel" inputMode="numeric" autoComplete="off" autoFocus placeholder="10-digit number" value={again} onChange={(e) => { setAgain(mobile(e.target.value)); setPin(""); setConfirmPin(""); setPassword(""); setShow(false); }} />
           </label>
           {again.length === 10 && !same && <Notice text="This does not match your first number." />}
           {same && (
@@ -273,18 +342,22 @@ function JoinForm() {
       )}
       {step === "login" && (
         <>
-          <h1>Welcome back</h1>
+          <div>
+            <h1>{usePin ? "Log in with your PIN" : "Welcome back"}</h1>
+            {PIN_ONLY && <p>{usePin ? "Use the mobile number you registered with NijoMart." : "For existing password accounts, including sellers and drivers."}</p>}
+          </div>
           {info && <p className="nj-good" role="status">{info}</p>}
           <label className="nj-field">
             Mobile number
             <input type="tel" inputMode="numeric" autoComplete="username" placeholder="10-digit number" value={phone} onChange={(e) => setPhone(mobile(e.target.value))} />
           </label>
-          {PIN_ONLY ? pinBox : passwordBox}
-          {!PIN_ONLY && showBox}
+          {usePin ? pinBox : passwordBox}
+          {!usePin && showBox}
           <Notice text={task.error} />
           <button className="nj-btn" disabled={task.busy}>{task.busy ? "Logging in…" : "Log in"}</button>
-          <button type="button" className="nj-btn nj-btn-text" onClick={() => go("recover")}>{PIN_ONLY ? "Forgot PIN?" : "Forgot password?"}</button>
-          <button type="button" className="nj-btn nj-btn-text" onClick={() => go("activate")}>Have an activation code?</button>
+          <button type="button" className="nj-btn nj-btn-text" onClick={() => go("recover")}>{usePin ? "Forgot PIN?" : "Forgot password?"}</button>
+          {credentialSwitch}
+          {!usePin && <button type="button" className="nj-btn nj-btn-text" onClick={() => go("activate")}>Have an activation code?</button>}
           <button type="button" className="nj-btn nj-btn-text" onClick={() => go("number")}>I am new here</button>
         </>
       )}
@@ -312,14 +385,24 @@ function JoinForm() {
       {step === "recover" && (
         <>
           <div>
-            <h1>{PIN_ONLY ? "Reset your PIN" : "Reset your password"}</h1>
-            <p style={{ marginTop: 6 }}>Get a WhatsApp code and our team will send you a reset token.</p>
+            <h1>{recoveryCode ? "Verify your number" : usePin ? "Forgot your PIN?" : "Forgot your password?"}</h1>
+            <p>{recoveryCode ? "Send this code to the NijoMart team from the WhatsApp account linked to " + phone + "."
+              : "Enter your registered number. Our team checks your WhatsApp message before issuing a reset token."}</p>
           </div>
           {recoveryCode ? (
-            <div className="nj-bubble" role="status">
-              Send this code on WhatsApp from {phone}
-              <strong>{recoveryCode.code}</strong>
-            </div>
+            <>
+              <div className="nj-recovery-code" role="status">
+                Recovery code
+                <strong>{recoveryCode.code}</strong>
+                <small>Valid until {new Date(recoveryCode.expiresAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</small>
+              </div>
+              {business ? (
+                <a className="nj-btn" href={"https://wa.me/" + business + "?text=" + encodeURIComponent("NIJO CUSTOMER RECOVERY " + recoveryCode.code)}
+                  target="_blank" rel="noopener noreferrer">Open WhatsApp</a>
+              ) : <p>Copy the code above and send it to your usual NijoMart support contact on WhatsApp.</p>}
+              <p>Share only the recovery code. Keep your PIN, password and reset token private.</p>
+              <button type="button" className="nj-btn nj-btn-line" onClick={() => go("recover")}>Change number or request another code</button>
+            </>
           ) : (
             <label className="nj-field">
               Mobile number
@@ -327,32 +410,40 @@ function JoinForm() {
             </label>
           )}
           <Notice text={task.error} />
-          {!recoveryCode && <button className="nj-btn" disabled={task.busy}>{task.busy ? "Requesting…" : "Get WhatsApp code"}</button>}
-          <button type="button" className="nj-btn nj-btn-line" onClick={() => go("reset")}>I already have a reset token</button>
+          {!recoveryCode && <button className="nj-btn">{task.busy ? "Requesting…" : "Get recovery code"}</button>}
+          <button type="button" className="nj-btn nj-btn-line" onClick={() => go("reset")}>I have a reset token</button>
           <button type="button" className="nj-btn nj-btn-text" onClick={() => go("login")}>Back to log in</button>
         </>
       )}
       {step === "reset" && (
         <>
           <div>
-            <h1>{PIN_ONLY ? "Set a new PIN" : "Set a new password"}</h1>
-            <p style={{ marginTop: 6 }}>Paste the reset token our team sent you.</p>
+            <h1>{usePin ? "Set a new PIN" : "Set a new password"}</h1>
+            <p>Paste the private token our team sent you. It expires 30 minutes after issue.</p>
+            {PIN_ONLY && <p>Customers reset their PIN. Active sellers and drivers reset their password.</p>}
           </div>
           <label className="nj-field">
             Reset token
-            <input required autoComplete="off" placeholder="Paste reset token" value={resetToken} onChange={(e) => setResetToken(e.target.value)} />
+            <input type="password" required autoComplete="off" spellCheck={false} placeholder="Paste reset token" value={resetToken} onChange={(e) => setResetToken(e.target.value)} />
           </label>
-          <label className="nj-field">
-            {PIN_ONLY ? "New 4-digit PIN" : "New password"}
-            <input type={show ? "text" : "password"} required minLength={PIN_ONLY ? 4 : 8} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            {!PIN_ONLY && <small>8–128 characters with uppercase, lowercase, number and special character.</small>}
-          </label>
-          {showBox}
+          {usePin ? pinBox : (
+            <>
+              <label className="nj-field">
+                New password
+                <input type={show ? "text" : "password"} required minLength={8} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <small>8–128 characters with uppercase, lowercase, number and special character.</small>
+              </label>
+              {showBox}
+            </>
+          )}
           <Notice text={task.error} />
-          <button className="nj-btn" disabled={task.busy}>{task.busy ? "Saving…" : "Save new password"}</button>
+          <button className="nj-btn">{task.busy ? "Saving…" : usePin ? "Save new PIN" : "Save new password"}</button>
+          {credentialSwitch}
+          <button type="button" className="nj-btn nj-btn-text" onClick={() => go("recover")}>Request another recovery code</button>
           <button type="button" className="nj-btn nj-btn-text" onClick={() => go("login")}>Back to log in</button>
         </>
       )}
+      </fieldset>
     </form>
   );
 }

@@ -1,11 +1,12 @@
 "use client";
+import { Pager, useAdminList } from "./pagination";
 import { useState } from "react";
 import { api, read } from "@/lib/nijomart/client";
-import { field, form, Notice, useAction, useLoad } from "../shared";
+import { field, form, Notice, useAction } from "../shared";
 
 export function OnboardingPanel() {
-  const list = useLoad("admin-onboarding", () =>
-    read(api.GET("/admin/onboarding/applications", { params: { query: { limit: 50, offset: 0 } } })),
+  const list = useAdminList("admin-onboarding", (query) =>
+    read(api.GET("/admin/onboarding/applications", { params: { query } })),
   );
   const task = useAction();
   const [role, setRole] = useState<"seller" | "driver">("seller");
@@ -156,10 +157,11 @@ export function OnboardingPanel() {
 
       <section className="panel stack">
         <div className="line spread">
-          <h2>Onboarding applications ({apps.length})</h2>
+          <h2>Onboarding applications</h2>
           <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
         </div>
         <Notice text={list.error} />
+        <Pager label="Onboarding applications" page={list.page} count={list.value ? apps.length : undefined} disabled={task.busy} onMove={() => setCloseId(null)} />
         {!list.value ? (
           <p>Loading applications…</p>
         ) : apps.length === 0 ? (
@@ -395,8 +397,8 @@ function DriverApproval({ userId, cycle, approved, validUntil, done }: {
 }
 
 export function PhoneVerificationsPanel() {
-  const list = useLoad("admin-phone-verif", () =>
-    read(api.GET("/admin/customer-phone-verifications", { params: { query: { limit: 50, offset: 0 } } })),
+  const list = useAdminList("admin-phone-verif", (query) =>
+    read(api.GET("/admin/customer-phone-verifications", { params: { query } })),
   );
   const task = useAction();
   const [ok, setOk] = useState("");
@@ -412,6 +414,7 @@ export function PhoneVerificationsPanel() {
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error || task.error} />
+      <Pager label="Phone verifications" page={list.page} count={list.value ? rows.length : undefined} disabled={task.busy} />
       {ok && <p className="success" role="status">{ok}</p>}
       {!list.value ? (
         <p>Loading requests…</p>

@@ -1,4 +1,5 @@
 "use client";
+import { Pager, useLocalPage } from "./pagination";
 import Link from "next/link";
 import { DriverReviews, Destinations } from "./reviews";
 import { Settlements } from "./settlements";
@@ -184,6 +185,7 @@ function ShopReview({ done }: { done: () => void }) {
   const queue = useLoad("pending", () =>
     read(api.GET("/admin/shops", { params: { query: { status: "pending_verification" } } })),
   );
+  const local = useLocalPage(queue.value?.shops);
   const task = useAction();
   const update = () => {
     queue.refresh();
@@ -199,7 +201,8 @@ function ShopReview({ done }: { done: () => void }) {
       </div>
       <Notice text={queue.error || task.error} />
       {queue.value?.shops.length === 0 && <p>No applications waiting.</p>}
-      {queue.value?.shops.map((s) => {
+      <Pager label="Shop reviews" {...local} count={local.rows?.length} disabled={task.busy} />
+      {local.rows?.map((s) => {
         const params = { path: { id: s.shopId } };
         return (
           <article key={s.shopId} className="row stack">
@@ -466,6 +469,7 @@ function AssignDriver({ id, done }: { id: string; done: () => void }) {
   const { value, error, refresh } = useLoad(id, () =>
     read(api.GET("/admin/dispatch/{id}/drivers", { params })),
   );
+  const local = useLocalPage(value);
   return (
     <section className="stack">
       <div className="line spread">
@@ -474,7 +478,8 @@ function AssignDriver({ id, done }: { id: string; done: () => void }) {
       </div>
       <Notice text={task.error || error} />
       {value?.length === 0 && <p>No eligible drivers online. Refresh or offer again.</p>}
-      {value?.map((d) => (
+      <Pager label="Eligible drivers" {...local} count={local.rows?.length} disabled={task.busy} />
+      {local.rows?.map((d) => (
         <div className="line spread" key={d.id}>
           <span>{d.name || "Driver"} · {d.id.slice(0, 8)} · {d.metres} m to pickup</span>
           <button
@@ -504,6 +509,7 @@ function AssignDriver({ id, done }: { id: string; done: () => void }) {
 function Dispatch() {
   const [selected, select] = useState("");
   const { value, error, refresh } = useLoad("dispatch", () => read(api.GET("/admin/dispatch")));
+  const local = useLocalPage(value);
   const task = useAction();
   useEffect(() => {
     const t = setInterval(() => {
@@ -521,7 +527,8 @@ function Dispatch() {
       </div>
       <Notice text={error || task.error} />
       {value?.length === 0 && <p>No open trips</p>}
-      {value?.map((t) => (
+      <Pager label="Live dispatch" {...local} count={local.rows?.length} disabled={task.busy} />
+      {local.rows?.map((t) => (
         <div key={t.id} className="stack">
           <strong>
             {t.escalatedAt ? "No driver accepted" : t.status.replace("_", " ")} · Round {t.round}
@@ -559,10 +566,12 @@ function Dispatch() {
 
 function SupportQueue(){
  const {value,error,refresh}=useLoad('support',()=>read(api.GET('/admin/support')));
+  const local = useLocalPage(value);
  const task=useAction();
  return <section className="panel stack"><div className="line spread"><h2>Customer and driver support</h2><button className="quiet" onClick={refresh}>Refresh queue</button></div>
  <Notice text={error||task.error}/>{value?.length===0&&<p>No unanswered requests.</p>}
- {value?.map(t=><form className="stack" key={t.id} onSubmit={e=>{
+ <Pager label="Support requests" {...local} count={local.rows?.length} disabled={task.busy} />
+      {local.rows?.map(t=><form className="stack" key={t.id} onSubmit={e=>{
  const response=field(form(e),'response');
  void task.run(async()=>{await read(api.POST('/admin/support/{id}/answer',{params:{path:{id:t.id}},body:{response}}));refresh()})
  }}><strong>{t.audience} · {t.topic}</strong><p>{t.message}</p>

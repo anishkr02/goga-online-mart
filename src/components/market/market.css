@@ -272,7 +272,10 @@
 .nj-map .leaflet-container { position: absolute; inset: 0; font: inherit; }
 .nj-map-pin { position: absolute; left: 50%; top: 50%; width: 46px; height: 58px; margin: -56px 0 0 -23px; z-index: 600; pointer-events: none; }
 .nj-map .nj-round { position: absolute; left: 16px; top: 14px; z-index: 610; box-shadow: 0 2px 10px rgb(16 41 45 / 0.2); }
-.nj-locate { position: absolute; right: 16px; bottom: 44px; z-index: 610; height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: #fff; color: var(--deep); font-weight: 700; box-shadow: 0 2px 10px rgb(16 41 45 / 0.2); }
+.nj-map .leaflet-bottom { bottom: 30px; }
+.nj-map .leaflet-control-attribution { font-size: 12px; background: #fff; padding: 2px 6px; }
+.nj-map .leaflet-control-attribution a { color: #084955; text-decoration: underline; }
+.nj-locate { position: absolute; right: 16px; bottom: 64px; z-index: 610; height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: #fff; color: var(--deep); font-weight: 700; box-shadow: 0 2px 10px rgb(16 41 45 / 0.2); }
 .nj-sheet { position: relative; z-index: 2; margin-top: -26px; background: var(--page); border-radius: 26px 26px 0 0; padding-top: 22px; }
 .nj-sheet h1 { font-size: 26px; }
 
@@ -403,4 +406,19 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .nj *, .nj *::before, .nj *::after { animation: none !important; transition: none !important; }
+}
+
+.nj-auth-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.nj-auth-fields h1 + p { margin-top: 8px; }
+.nj-auth-fields .nj-pin { font-size: 22px; letter-spacing: .45em; font-variant-numeric: tabular-nums; }
+.nj-auth-fields .nj-reveal { align-self: flex-start; margin-top: -12px; }
+.nj-recovery-code { background: #e5f6ed; color: var(--deep-ink); border-radius: 18px; padding: 16px; text-align: center; }
+.nj-recovery-code strong { display: block; margin: 6px 0; font: 700 21px/1.4 monospace; overflow-wrap: anywhere; user-select: all; }
+
+/* Keep long customer text and touch controls within small screens. */
+.nj-auth-fields, .nj-address .nj-sheet { overflow-wrap: anywhere; }
+.nj-auth-fields input, .nj-address .nj-field input { min-width: 0; box-sizing: border-box; }
+@media (max-width: 420px) {
+  .nj-address .nj-chip { min-height: 44px; }
+  .nj-auth-fields .nj-btn { white-space: normal; height: auto; min-height: 48px; }
 }

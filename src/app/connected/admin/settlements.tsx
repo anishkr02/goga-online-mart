@@ -1,4 +1,5 @@
 "use client";
+import { Pager, PAYOUT_LIMIT, useLocalPage } from "./pagination";
 import { useState } from "react";
 import { api, read, rupees } from "@/lib/nijomart/client";
 import { Notice, useLoad, useAction, form, field } from "../shared";
@@ -57,6 +58,8 @@ export function Settlements() {
     refresh,
   } = useLoad("settlement", () => read(api.GET("/admin/driver-settlements")));
   const task = useAction();
+  const pending = useLocalPage(v?.pending, PAYOUT_LIMIT);
+  const history = useLocalPage(v?.batches, PAYOUT_LIMIT);
   const [notice, set] = useState("");
   const [expanded, expand] = useState<string[]>([]);
   const run = (fn: () => Promise<{ status: string }>) =>
@@ -88,7 +91,8 @@ export function Settlements() {
           {!v.enabled && <p>Simulation is disabled for this payment provider.</p>}
           <h3>Unbatched earnings</h3>
           {!v.pending.length && <p>No unbatched earnings through the last cutoff.</p>}
-          {v.pending.map((p) => (
+          <Pager label="Unbatched earnings" {...pending} count={pending.rows?.length} disabled={task.busy} />
+          {pending.rows?.map((p) => (
             <article className="panel stack" key={p.driverId}>
               <strong>Driver · {p.driverId}</strong>
               <p>
@@ -129,7 +133,8 @@ export function Settlements() {
           ))}
           <h3>Statements and payment history</h3>
           {!v.batches.length && <p>No simulation batches yet.</p>}
-          {v.batches.map((b) => {
+          <Pager label="Simulation statements" {...history} count={history.rows?.length} disabled={task.busy} />
+          {history.rows?.map((b) => {
             const params = { path: { id: b.id } };
             return (
               <details

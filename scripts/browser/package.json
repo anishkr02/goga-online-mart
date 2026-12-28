@@ -1,0 +1,11 @@
+{
+  "name": "nijomart-browser-checks",
+  "private": true,
+  "scripts": {
+    "test": "node pin.cjs && node admin.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "prettier": "3.10.3"
+  }
+}

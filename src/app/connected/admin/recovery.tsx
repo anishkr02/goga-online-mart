@@ -1,7 +1,8 @@
 "use client";
+import { Pager, useAdminList } from "./pagination";
 import { useState } from "react";
 import { api, read } from "@/lib/nijomart/client";
-import { field, form, Notice, useAction, useLoad } from "../shared";
+import { field, form, Notice, useAction } from "../shared";
 
 function fmtDate(value: string) {
   const d = new Date(value);
@@ -11,7 +12,7 @@ function fmtDate(value: string) {
 }
 
 export function RecoveryCasesPanel() {
-  const list = useLoad("admin-recovery-cases", () => read(api.GET("/admin/recovery/cases")));
+  const list = useAdminList("admin-recovery-cases", (query) => read(api.GET("/admin/recovery/cases", { params: { query } })));
   const task = useAction();
   const [ok, setOk] = useState("");
   const [tokenInfo, setTokenInfo] = useState<{ phone: string; scope: string; resetToken: string; expiresAt: string } | null>(null);
@@ -21,12 +22,13 @@ export function RecoveryCasesPanel() {
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>WhatsApp password recovery ({rows.length})</h2>
+          <h2>WhatsApp account recovery</h2>
           <p>Verify the sender&apos;s WhatsApp message code, then authorize a one-time reset token.</p>
         </div>
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error || task.error} />
+      <Pager label="Recovery cases" page={list.page} count={list.value ? rows.length : undefined} disabled={task.busy} onMove={() => setTokenInfo(null)} />
       {ok && <p className="success" role="status">{ok}</p>}
       {tokenInfo && (
         <div className="adm-code-box" role="status">

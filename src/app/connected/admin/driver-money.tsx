@@ -1,4 +1,5 @@
 "use client";
+import { Pager, PAYOUT_LIMIT, useAdminList, usePage } from "./pagination";
 import { useState } from "react";
 import { api, read } from "@/lib/nijomart/client";
 import { field, form, Notice, useAction, useLoad } from "../shared";
@@ -7,11 +8,20 @@ const rupees = (paise: string) => "₹" + (Number(paise) / 100).toFixed(2);
 const when = (value: string) =>
   new Date(value).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const short = (id: string) => id.slice(0, 8);
-const page = { params: { query: { limit: 30, offset: 0 } } };
-const loadDestinations = () => read(api.GET("/admin/driver-payout-destinations", page));
+// Look up masked accounts only for the drivers visible on this page.
+function useDestinations(rows?: { driverId: string }[]) {
+  const driverIds = [...new Set(rows?.map(row => row.driverId))].join(",");
+  return useLoad("destinations:" + driverIds, async () => {
+    if (!driverIds) return [];
+    return read(api.GET("/admin/driver-payout-destinations", {
+      params: { query: { limit: PAYOUT_LIMIT, offset: 0, driverIds } },
+    }));
+  });
+}
 
 export function PayoutDestinationsPanel() {
-  const list = useLoad("admin-driver-destinations", loadDestinations);
+  const list = useAdminList("admin-driver-destinations", (query) =>
+    read(api.GET("/admin/driver-payout-destinations", { params: { query } })), PAYOUT_LIMIT);
   const task = useAction();
   const [shown, setShown] = useState<{ id: string; holderName: string; accountNumber: string | null; ifsc: string | null; upiId: string | null }>();
   return (
@@ -21,7 +31,9 @@ export function PayoutDestinationsPanel() {
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error || task.error} />
-      {list.value?.length === 0 && <p>No payout details submitted.</p>}
+      <Pager label="Payout details" page={list.page} count={list.value?.length}
+        disabled={task.busy} onMove={() => setShown(undefined)} />
+      {list.value?.length === 0 && <p>No payout details on this page.</p>}
       {list.value?.map((d) => {
         const params = { path: { id: d.id } };
         return (
@@ -112,8 +124,12 @@ export function PayoutDestinationsPanel() {
 }
 
 export function DriverPayoutsPanel() {
-  const list = useLoad("admin-driver-payouts", () => read(api.GET("/admin/driver-payouts", page)));
-  const destinations = useLoad("admin-driver-payout-destinations-current", loadDestinations);
+  const pending = usePage(PAYOUT_LIMIT);
+  const list = useAdminList("admin-driver-payouts:" + pending.offset, (query) =>
+    read(api.GET("/admin/driver-payouts", {
+      params: { query: { ...query, pendingOffset: pending.offset } },
+    })), PAYOUT_LIMIT);
+  const destinations = useDestinations(list.value?.enabled ? list.value.batches : undefined);
   const task = useAction();
   const [note, setNote] = useState("");
   const value = list.value;
@@ -156,12 +172,18 @@ export function DriverPayoutsPanel() {
               Check reconciliation
             </button>
           </div>
+          <h3>Pending earnings</h3>
+          <Pager label="Pending earnings" page={pending} count={value.pending.length} disabled={task.busy} />
+          {!value.pending.length && <p>No pending earnings on this page.</p>}
           {value.pending.map((p) => (
             <p key={p.driverId}>
               Driver {short(p.driverId)} · {rupees(p.net)} waiting · {p.eligible ? "ready for a statement" : "not ready yet"}
             </p>
           ))}
-          {value.batches.length === 0 && <p>No statements yet.</p>}
+          <h3>Driver statements</h3>
+          <Notice text={destinations.error} />
+          <Pager label="Driver statements" page={list.page} count={value.batches.length} disabled={task.busy} />
+          {!value.batches.length && <p>No statements on this page.</p>}
           {value.batches.map((b) => {
             const params = { path: { id: b.id } };
             const expected = { expectedNet: b.net, destinationId: b.destinationId };
@@ -295,9 +317,9 @@ export function DriverPayoutsPanel() {
 }
 
 export function OffboardingPanel({ canOps, canFinance }: { canOps: boolean; canFinance: boolean }) {
-  const list = useLoad("admin-offboarding", () => read(api.GET("/admin/driver-offboarding", page)));
-  // Finance only: needed for the final statement. It fails harmlessly while payouts are off.
-  const destinations = useLoad("admin-offboarding-destinations-" + canFinance, async () => (canFinance ? loadDestinations() : []));
+  const list = useAdminList("admin-offboarding", (query) =>
+    read(api.GET("/admin/driver-offboarding", { params: { query } })), PAYOUT_LIMIT);
+  const destinations = useDestinations(canFinance ? list.value : undefined);
   const task = useAction();
   return (
     <section className="panel stack">
@@ -306,7 +328,9 @@ export function OffboardingPanel({ canOps, canFinance }: { canOps: boolean; canF
         <button type="button" className="quiet" onClick={() => { list.refresh(); destinations.refresh(); }}>Refresh</button>
       </div>
       <Notice text={list.error || task.error} />
-      {list.value?.length === 0 && <p>No leaving requests.</p>}
+      <Notice text={destinations.error} />
+      <Pager label="Drivers leaving" page={list.page} count={list.value?.length} disabled={task.busy} />
+      {list.value?.length === 0 && <p>No leaving requests on this page.</p>}
       {list.value?.map((r) => {
         const params = { path: { id: r.id } };
         const b = r.balance;

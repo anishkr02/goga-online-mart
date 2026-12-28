@@ -1,4 +1,5 @@
 "use client";
+import { Pager, useAdminList, PAYOUT_LIMIT } from "./pagination";
 import { useState } from "react";
 import { api, read, rupees } from "@/lib/nijomart/client";
 import { Notice, useLoad } from "../shared";
@@ -17,26 +18,27 @@ function todayIst() {
 
 export function SellerBillsPanel() {
   const [status, setStatus] = useState<"" | "ready" | "paid" | "failed" | "cancelled">("");
-  const list = useLoad("admin-seller-bills-" + status, () =>
+  const list = useAdminList("admin-seller-bills-" + status, (query) =>
     read(
       api.GET("/admin/seller-bills", {
-        params: { query: { limit: 50, offset: 0, ...(status ? { status } : {}) } },
+        params: { query: { ...query, ...(status ? { status } : {}) } },
       }),
     ),
+    PAYOUT_LIMIT,
   );
   const bills = list.value?.bills ?? [];
   return (
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>Seller payout bills ({bills.length})</h2>
+          <h2>Seller payout bills</h2>
           <p>Review weekly seller settlement bills, verification status, and overdue alerts.</p>
         </div>
         <div className="line">
           <select
             aria-label="Filter seller bills by status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as typeof status)}
+            onChange={(e) => { list.page.move(0); setStatus(e.target.value as typeof status); }}
             style={{ width: "auto" }}
           >
             <option value="">All statuses</option>
@@ -49,6 +51,7 @@ export function SellerBillsPanel() {
         </div>
       </div>
       <Notice text={list.error} />
+      <Pager label="Seller bills" page={list.page} count={list.value ? bills.length : undefined} />
       {!list.value ? (
         <p>Loading seller bills…</p>
       ) : bills.length === 0 ? (
@@ -151,20 +154,21 @@ export function SettingsPanel() {
 }
 
 export function AuditLogPanel() {
-  const list = useLoad("admin-audit", () =>
-    read(api.GET("/admin/audit", { params: { query: { limit: 50, offset: 0 } } })),
+  const list = useAdminList("admin-audit", (query) =>
+    read(api.GET("/admin/audit", { params: { query } })),
   );
   const events = list.value?.events ?? [];
   return (
     <section className="panel stack">
       <div className="line spread">
         <div>
-          <h2>Audit log ({events.length})</h2>
+          <h2>Audit log</h2>
           <p>Recent admin and security events recorded by the backend.</p>
         </div>
         <button type="button" className="quiet" onClick={list.refresh}>Refresh</button>
       </div>
       <Notice text={list.error} />
+      <Pager label="Audit log" page={list.page} count={list.value ? events.length : undefined} />
       {!list.value ? (
         <p>Loading audit log…</p>
       ) : events.length === 0 ? (

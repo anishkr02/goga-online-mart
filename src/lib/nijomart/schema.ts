@@ -9968,6 +9968,7 @@ parameters: {
 query?: {
 limit?: number;
 offset?: number;
+pendingOffset?: number;
 };
 header?: never;
 path?: never;

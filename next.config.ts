@@ -25,6 +25,7 @@ const csp = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  ...(process.env.NIJOMART_STANDALONE === "true" ? { output: "standalone" as const } : {}),
   poweredByHeader: false,
   images: {
     remotePatterns: [

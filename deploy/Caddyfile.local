@@ -1,0 +1,11 @@
+{
+  auto_https disable_redirects
+}
+https://localhost:18443 {
+  tls internal
+  reverse_proxy backend:3000 {
+    header_up X-Real-IP {http.request.remote.host}
+    header_up -True-Client-IP
+    header_up -CF-Connecting-IP
+  }
+}

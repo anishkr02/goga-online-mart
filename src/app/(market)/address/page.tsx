@@ -13,25 +13,29 @@ import { api, read } from "@/lib/nijomart/client";
 const CHARIALI: Pin = { lat: 27.43508, lng: 94.31567 };
 const LABELS = ["Home", "Work", "Other"];
 
-function PinMap({ start, onMove, back }: { start: Pin; onMove: (p: Pin) => void; back: string }) {
+function PinMap({ start, onMove, back }: { start: Pin; onMove: (p: Pin | null) => void; back: string }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const first = useRef(start);
   const locate = useAction();
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
     void import("leaflet").then(({ default: L }) => {
       if (!live || !box.current || map.current) return;
-      const m = L.map(box.current, { zoomControl: false }).setView([first.current.lat, first.current.lng], 16);
+      const m = L.map(box.current, { zoomControl: false, attributionControl: false }).setView([first.current.lat, first.current.lng], 16);
+      L.control.attribution({ prefix: false }).addTo(m);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
       }).addTo(m);
+      m.on("movestart", () => onMove(null));
       m.on("moveend", () => {
         const c = m.getCenter();
         onMove({ lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6) });
       });
       map.current = m;
+      setReady(true);
     });
     return () => {
       live = false;
@@ -52,7 +56,7 @@ function PinMap({ start, onMove, back }: { start: Pin; onMove: (p: Pin) => void;
       <button
         type="button"
         className="nj-locate"
-        disabled={locate.busy}
+        disabled={!ready || locate.busy}
         onClick={() =>
           locate.run(async () => {
             const c = await new Promise<GeolocationCoordinates>((ok, fail) => {
@@ -62,7 +66,7 @@ function PinMap({ start, onMove, back }: { start: Pin; onMove: (p: Pin) => void;
                 timeout: 12_000,
               });
             });
-            map.current?.setView([c.latitude, c.longitude], 18);
+            map.current?.setView([c.latitude, c.longitude], 18, { animate: false });
           })
         }
       >
@@ -85,18 +89,20 @@ function AddressForm() {
   const adding = editing !== null || rows.value?.length === 0;
   const edited = editing && editing !== "new" ? editing : null;
   const start = edited ? { lat: Number(edited.lat), lng: Number(edited.lng) } : CHARIALI;
-  const at = pin ?? start;
   const [slowPin, settle] = useState<Pin | null>(null);
   useEffect(() => {
     if (!pin) return;
-    const timer = setTimeout(() => settle(pin), 900);
+    const timer = setTimeout(() => settle(pin), 450);
     return () => clearTimeout(timer);
   }, [pin]);
-  const area = useLoad(slowPin ? JSON.stringify(slowPin) : "", () => isInsideArea(slowPin!));
-  const onMove = useCallback((p: Pin) => setPin(p), []);
+  const current = pin && pin === slowPin ? pin : null;
+  const area = useLoad(current ? JSON.stringify(current) : "", () => isInsideArea(current!));
+  const allowed = !!current && area.value === true && !area.error;
+  const onMove = useCallback((p: Pin | null) => setPin(p), []);
 
   function open(a: SavedAddress | "new") {
-    setPin(null);
+    task.setError("");
+    setPin(a === "new" ? null : { lat: Number(a.lat), lng: Number(a.lng) });
     settle(null);
     setLabel(a === "new" ? "Home" : a.label);
     setEditing(a);
@@ -110,13 +116,13 @@ function AddressForm() {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     void task.run(async () => {
-      if (!edited && !pin) throw Error("Move the map until the pin is on your house.");
+      if (!allowed || !current) return;
       const body = {
         label,
         addressText: String(data.get("address") ?? "").trim(),
         landmark: String(data.get("landmark") ?? "").trim(),
-        lat: at.lat,
-        lng: at.lng,
+        lat: current.lat,
+        lng: current.lng,
         isDefault: edited?.isDefault || !rows.value?.length,
       };
       const { id } = await read(
@@ -147,8 +153,12 @@ function AddressForm() {
             <p>{a.addressText}</p>
             {a.landmark && <p className="nj-soft nj-small">{a.landmark}</p>}
             <div className="nj-chips" style={{ marginTop: 10 }}>
-              <button type="button" className="nj-chip" onClick={() => use(a)}>Deliver here</button>
-              <button type="button" className="nj-chip" onClick={() => open(a)}>Edit</button>
+              <button type="button" className="nj-chip" disabled={task.busy} onClick={() => void task.run(async () => {
+                const inside = await isInsideArea({ lat: Number(a.lat), lng: Number(a.lng) });
+                if (!inside) throw Error("This address is outside our delivery area. Choose another address or edit the pin.");
+                use(a);
+              })}>Deliver here</button>
+              <button type="button" className="nj-chip" disabled={task.busy} onClick={() => open(a)}>Edit</button>
               <button
                 type="button"
                 className="nj-chip"
@@ -167,7 +177,7 @@ function AddressForm() {
             </div>
           </section>
         ))}
-        <button type="button" className="nj-btn" onClick={() => open("new")}>Add a new address</button>
+        <button type="button" className="nj-btn" disabled={task.busy} onClick={() => open("new")}>Add a new address</button>
       </main>
     );
   return (
@@ -176,8 +186,10 @@ function AddressForm() {
       <form className="nj-sheet nj-wrap nj-stack" onSubmit={submit}>
         <h1>Where should we come?</h1>
         <p className="nj-soft">Move the map until the pin is on your house.</p>
-        {area.value === true && <p className="nj-good" role="status">Good news, we deliver here.</p>}
-        {area.value === false && <Notice text="We do not deliver to this spot yet." />}
+        {pin && (!current || (area.value === undefined && !area.error)) && <p role="status">Checking delivery area…</p>}
+        {current && area.error && <Notice text="We couldn’t check delivery here. Please try again." retry={area.refresh} />}
+        {allowed && <p className="nj-good" role="status">Good news, we deliver here.</p>}
+        {current && !area.error && area.value === false && <Notice text="We do not deliver to this spot yet." />}
         <div className="nj-chips" role="group" aria-label="Type of address">
           {LABELS.map((l) => (
             <button key={l} type="button" className="nj-chip" aria-pressed={label === l} onClick={() => setLabel(l)}>{l}</button>
@@ -192,9 +204,9 @@ function AddressForm() {
           <input name="landmark" maxLength={120} placeholder="Something nearby" defaultValue={edited?.landmark} />
         </label>
         <Notice text={task.error} />
-        <button className="nj-btn" disabled={task.busy || area.value === false}>{task.busy ? "Saving…" : "Save address"}</button>
+        <button className="nj-btn" disabled={task.busy || !allowed}>{task.busy ? "Saving…" : "Save address"}</button>
         {!!rows.value?.length && (
-          <button type="button" className="nj-btn nj-btn-text" onClick={() => setEditing(null)}>Cancel</button>
+          <button type="button" className="nj-btn nj-btn-text" disabled={task.busy} onClick={() => setEditing(null)}>Cancel</button>
         )}
       </form>
     </main>
