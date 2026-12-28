@@ -61,7 +61,7 @@ export default function App() {
   }
   return (
     <SafeAreaView style={s.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8F6EF" />
+      <StatusBar barStyle="dark-content" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
         <View style={s.row}>
           <Text style={s.brand}>NijoMart</Text>
