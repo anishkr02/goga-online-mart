@@ -29,10 +29,10 @@ export function VerifyEmail({ done }: { done: () => void }) {
         }}
       >
         <label>
-          Mock email link or token
+          Email verification link or token
           <input name="token" required type="password" maxLength={1024} autoComplete="off" />
         </label>
-        <small>Use the verify_email link in the backend terminal. Keep it private.</small>
+        <small>Paste the link from your NijoMart email. Keep it private.</small>
         <button disabled={task.busy}>Verify email</button>
         {success && <p role="status">Email verified. Sign in with your driver password.</p>}
         <Notice text={task.error} />
@@ -63,7 +63,7 @@ export function Register({ done }: { done: () => void }) {
       }}
     >
       <h2>Apply to deliver</h2>
-      <p>Use a fictional name and an unused test email address.</p>
+      <p>Enter your name and an email address you can open.</p>
       <label>
         Full name
         <input required name="name" maxLength={120} />
@@ -74,7 +74,7 @@ export function Register({ done }: { done: () => void }) {
           required
           name="email"
           type="email"
-          placeholder="rider@example.test"
+          placeholder="you@example.com"
           maxLength={254}
         />
       </label>
