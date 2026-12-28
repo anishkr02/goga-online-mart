@@ -1,4 +1,5 @@
 "use client";
+import { useBrowserState } from "@/lib/browser-state";
 import Image from "next/image";
 import { Checkout } from "./checkout";
 import { useState, useEffect } from "react";
@@ -11,31 +12,32 @@ export type CartItem = { productId: string; qty: number };
 export type Pin = { lat: number; lng: number; addressText?: string };
 export default function Market() {
   const { user } = useDevice();
-  const [cart, setCart] = useState<CartItem[]>([]),
-    [ready, setReady] = useState(false);
+  const [cart, setCart, ready] = useBrowserState<CartItem[]>("nm.cart", [], () => {
+    const items = JSON.parse(sessionStorage.getItem("nm.cart") || "[]");
+    return Array.isArray(items) && items.every(
+      i => typeof i.productId === "string" && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 99,
+    ) ? items : [];
+  });
   const [query, setQuery] = useState(""),
-    [shop, setShop] = useState(""),
+    [shop, setShop] = useBrowserState("shop", "", () => new URLSearchParams(location.search).get("shop") || ""),
     [category, setCategory] = useState(""),
     [offset, setOffset] = useState(0);
   const save = useAction();
   const [info, tell] = useState("");
-  const [pin, setPin] = useState<Pin>({ lat: 27.5, lng: 94.5 });
+  const defaultPin = { lat: 27.5, lng: 94.5 };
+  const [pin, setPin] = useBrowserState<Pin>(user === undefined ? "" : user?.userId || "guest", defaultPin, () => {
+    const entry = JSON.parse(sessionStorage.getItem("nm.pin") || "null");
+    return entry && (!entry.userId || entry.userId === user?.userId)
+      ? { lat: entry.lat, lng: entry.lng, addressText: entry.addressText } : defaultPin;
+  });
   function choose(point: Pin) {
     setPin(point);
     setOffset(0);
     sessionStorage.setItem("nm.pin", JSON.stringify(point));
   }
   useEffect(() => {
-    const shopId = new URLSearchParams(location.search).get("shop");
-    if (shopId) setShop(shopId);
-  }, []);
-  useEffect(() => {
-    if (user === undefined) return;
     let active = true;
-    const entry = JSON.parse(sessionStorage.getItem("nm.pin") || "null");
-    if (entry && (!entry.userId || entry.userId === user?.userId)) {
-      setPin({ lat: entry.lat, lng: entry.lng, addressText: entry.addressText });
-    } else if (user) {
+    if (user && !sessionStorage.getItem("nm.pin")) {
       void read(api.GET("/customer/addresses"))
         .then((rows) => {
           const a = rows.find((x) => x.isDefault);
@@ -45,7 +47,7 @@ export default function Market() {
         .catch(() => {});
     }
     return () => { active = false };
-  }, [user]);
+  }, [user, setPin]);
   function saveItem(id: string, collection: "wishlist" | "later") {
     void save.run(async () => {
       await read(
@@ -55,22 +57,6 @@ export default function Market() {
       tell(collection === "later" ? "Saved for later" : "Added to wishlist");
     });
   }
-  useEffect(() => {
-    try {
-      const items = JSON.parse(sessionStorage.getItem("nm.cart") || "[]");
-      if (
-        Array.isArray(items) &&
-        items.every(
-          (i) =>
-            typeof i.productId === "string" && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 99,
-        )
-      )
-        setCart(items);
-    } catch {
-    } finally {
-      setReady(true);
-    }
-  }, []);
   useEffect(() => {
     if (ready) sessionStorage.setItem("nm.cart", JSON.stringify(cart));
   }, [ready, cart]);

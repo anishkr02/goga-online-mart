@@ -1,4 +1,5 @@
 "use client";
+import { useBrowserState } from "@/lib/browser-state";
 import { useEffect, useState } from "react";
 import type { operations } from "@/lib/nijomart/schema";
 import { api, read, ApiError, rupees } from "@/lib/nijomart/client";
@@ -241,14 +242,9 @@ export function Checkout({
 }) {
   const task = useAction();
   const storage = "nm.checkout." + userId;
-  const [current, set] = useState<{ order?: string; attempt?: Attempt }>();
-  useEffect(() => {
-    try {
-      set(JSON.parse(sessionStorage.getItem(storage) || "{}"));
-    } catch {
-      set({});
-    }
-  }, [storage]);
+  const [current, set, hydrated] = useBrowserState<{ order?: string; attempt?: Attempt }>(
+    storage, {}, () => JSON.parse(sessionStorage.getItem(storage) || "{}"),
+  );
   function save(value: { order?: string; attempt?: Attempt }) {
     sessionStorage.setItem(storage, JSON.stringify(value));
     set(value);
@@ -276,7 +272,7 @@ export function Checkout({
       }
     });
   }
-  if (!current) return null;
+  if (!hydrated || !current) return null;
   return (
     <>
       <Notice text={task.error} />

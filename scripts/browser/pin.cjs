@@ -150,6 +150,22 @@ async function main() {
   await p.waitForURL("**/verify?next=*");
   assert.equal(posts.at(-1)[0], "/auth/customer/pin/register");
   console.log("PASS desktop PIN registration");
+
+  await p.evaluate(() => {
+    sessionStorage.setItem("nm.market.order.fixture", JSON.stringify({
+      key: "synthetic-retry",
+      body: {},
+    }));
+  });
+  const before = posts.length;
+  await p.goto(base + "/basket");
+  await visible("Finish my order");
+  signed = false;
+  await p.reload({ waitUntil: "networkidle" });
+  await visible("Your basket is empty");
+  await expect(p.getByText("Finish my order")).toHaveCount(0);
+  assert.equal(posts.slice(before).some(([path]) => path === "/orders"), false);
+  console.log("PASS restored checkout attempt stays private after sign-out");
 }
 main()
   .catch((e) => {

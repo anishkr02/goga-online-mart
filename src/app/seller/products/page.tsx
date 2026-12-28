@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   APPROVED_BUSINESS_CATEGORIES,
@@ -96,7 +96,7 @@ export default function SellerProductsPage() {
     name: "variants",
   });
 
-  const selectedCategorySlug = form.watch("category_slug");
+  const selectedCategorySlug = useWatch({ control: form.control, name: "category_slug" });
   const selectedCategory =
     APPROVED_BUSINESS_CATEGORIES.find((c) => c.slug === selectedCategorySlug) ??
     APPROVED_BUSINESS_CATEGORIES[0];
@@ -106,25 +106,27 @@ export default function SellerProductsPage() {
     form.setValue("subcategory_slug", firstSub);
   }, [selectedCategorySlug, selectedCategory, form]);
 
-  const loadProducts = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/seller/products");
-      const data = await res.json();
-      if (res.ok) {
-        setProducts(data.products || []);
-        setShop(data.shop || null);
-        setMode(data.mode || "mock");
-      }
-    } catch {
-      setBanner({ type: "error", text: "Failed to load shop products." });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadProducts();
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadProducts() {
+      try {
+        const res = await fetch("/api/seller/products", { signal });
+        const data = await res.json();
+        if (res.ok) {
+          setProducts(data.products || []);
+          setShop(data.shop || null);
+          setMode(data.mode || "mock");
+        }
+      } catch {
+        if (signal.aborted) return;
+        setBanner({ type: "error", text: "Failed to load shop products." });
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void loadProducts();
+    return () => controller.abort();
   }, []);
 
   const onCreateProduct = async (values: SellerProductFormInput) => {

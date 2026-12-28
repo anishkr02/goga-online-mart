@@ -126,7 +126,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const [freeDeliveriesAvailable, setFreeDeliveriesAvailable] = useState<number>(0);
 
   // Orders Store
-  const [orders, setOrders] = useState<Order[]>([
+  const [orders, setOrders] = useState<Order[]>(() => [
     {
       id: "ord-seed-1",
       order_number: "GOM-20261121-1024",

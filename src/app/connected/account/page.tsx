@@ -16,7 +16,7 @@ function basket(items: { id: string; qty: number }[]) {
   if (cart.length > 50 || cart.some((x) => x.qty > 99))
     throw Error("Basket limit reached. Reduce the quantities in Market first.");
   sessionStorage.setItem("nm.cart", JSON.stringify(cart));
-  location.assign("/connected");
+  location.assign(new URL("/connected", window.location.origin));
 }
 function Orders() {
   const [offset, set] = useState(0);
@@ -282,7 +282,7 @@ function Addresses({ userId }: { userId: string }) {
                     userId,
                   }),
                 );
-                location.assign("/connected");
+                location.assign(new URL("/connected", window.location.origin));
               }}
             >
               Deliver here

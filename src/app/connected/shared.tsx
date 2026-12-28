@@ -10,7 +10,7 @@ export function useLoad<T>(key: string, fn: () => Promise<T>) {
   const [version, reload] = useState(0);
   const [result, set] = useState<{ key: string; value?: T; error?: string }>();
   const load = useRef(fn);
-  load.current = fn;
+  useEffect(() => { load.current = fn; }, [fn]);
   const refresh = useCallback(() => reload((v) => v + 1), []);
   useEffect(() => {
     let live = true;

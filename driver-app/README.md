@@ -1,6 +1,6 @@
 # NijoMart Driver · Stage 5
 
-This Expo SDK 54 client signs in an existing driver, displays email and approval status, and shares GPS fixes while online in the foreground. Use synthetic accounts for local testing. Drivers can accept offers, confirm pickup and verify handover. Total delivery earnings exclude penalties and payout adjustments. The legacy Next.js driver preview uses its own mock state.
+This Expo SDK 58 client signs in an existing driver, displays email and approval status, and shares GPS fixes while online in the foreground. Use synthetic accounts for local testing. Drivers can accept offers, confirm pickup and verify handover. Total delivery earnings exclude penalties and payout adjustments. The legacy Next.js driver preview uses its own mock state.
 
 ## Local setup on Windows
 
