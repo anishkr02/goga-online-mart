@@ -318,7 +318,7 @@ export default function DriverPreview() {
           <span className="nj-driver-pill">Driver Desk</span>
           <h1>Deliver with NijoMart</h1>
       {(user === null || (user && !user.roles.includes("driver"))) && <Activate done={refresh} />}
-      {!user&&<details><summary>New driver · verify phone</summary><Login purpose="driver_register"/></details>}
+      {!user&&<details><summary>New driver · verify phone</summary><p>If this says “Forbidden”, phone sign-up is closed. Ask NijoMart to onboard you, then use your activation code.</p><Login purpose="driver_register"/></details>}
       {!user&&<VerifyEmail done={refresh}/>}
       {registered&&user&&<p>Check your email for the verification link. Verify below, then sign out and sign in with your driver password.</p>}
       {user&&!user.roles.includes("driver")&&!registered&&<Register done={()=>{setRegistered(true);refresh()}}/>}
