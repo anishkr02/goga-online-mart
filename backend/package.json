@@ -20,10 +20,10 @@
     "mock:pay": "node --import tsx src/db/mock-pay.ts"
   },
   "dependencies": {
-    "@fastify/cors": "^10.0.2",
-    "argon2": "^0.45.2",
-    "dotenv": "^16.4.7",
-    "fastify": "^5.2.1",
+    "@fastify/cors": "^11.4.3",
+    "argon2": "^0.45.3",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.10",
     "pg": "^8.13.3",
     "zod": "^4.6.7"
   },
@@ -32,11 +32,11 @@
     "@types/pg": "^8.11.11",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "openapi-fetch": "^0.15.2",
+    "openapi-fetch": "^0.17.0",
     "openapi-typescript": "^7.13.0",
     "swagger-ui-dist": "^5.36.0",
-    "tsx": "^4.19.3",
+    "tsx": "^4.23.16",
     "typescript": "^5.7.3",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

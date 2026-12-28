@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [OpenAPI and Swagger UI](OPENAPI.md) · [API reference](../docs/API_REFERENCE.md) · [Architecture](../docs/ARCHITECTURE.md) · [Schema](../docs/DATA_MODEL.md)
 
-Node.js 20+, TypeScript, Fastify, PostgreSQL 15+, Zod and Vitest. Use a separate terminal for the Next.js client. Run these PowerShell commands from a checkout of the project.
+Use Node.js 26 for backend development and tests to match CI and Docker. Vitest 5 requires Node 22.12+, 24 or 26+. The backend uses TypeScript, Fastify, PostgreSQL 15+, Zod and Vitest. Use a separate terminal for the Next.js client. Run these PowerShell commands from a checkout of the project.
 
 ## 1. Install
 
