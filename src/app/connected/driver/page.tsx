@@ -5,11 +5,13 @@ import "./driver.css";
 import {Register,VerifyEmail,Verification} from "./verification";
 import {Dashboard} from "./dashboard";
 import {PayoutDetails,Leaving} from "./money";
+import { useLiveLoad } from "./live";
+import { ForgotPassword } from "./recover";
 
 import { useEffect, useState } from "react";
 import { GuidedInput, mobileHint } from "@/components/forms/GuidedInput";
 import { api, read } from "@/lib/nijomart/client";
-import { Login, field, form, Notice, useAction, useDevice, useLoad } from "../shared";
+import { Login, field, form, Notice, useAction, useDevice } from "../shared";
 
 function browserId() {
   const key = "nm.driver.browser";
@@ -24,24 +26,25 @@ function browserId() {
 }
 
 function Availability() {
-  const { value, error, refresh } = useLoad("driver", () => read(api.GET("/driver/availability")));
+  const session = useDevice();
+  const { value, error, refresh } = useLiveLoad(() => read(api.GET("/driver/availability")), session.refresh);
   const task = useAction();
   const [confirmed, confirm] = useState(false);
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (!document.hidden && value?.online) refresh();
+      if (!document.hidden && (value?.online || error)) refresh();
     }, 5000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [value?.online, refresh]);
+  }, [value?.online, error, refresh]);
 
   async function checkIn() {
     if (!confirmed) return;
     if (!window.isSecureContext || !navigator.geolocation)
-      throw Error("Open Driver Desk directly in Chrome using the USB link on 127.0.0.1.");
+      throw Error("Location needs a secure page. Open Driver Desk over https in your phone’s browser.");
     const position = await new Promise<GeolocationPosition>((resolve, reject) =>
       navigator.geolocation.getCurrentPosition(
         resolve,
@@ -100,11 +103,11 @@ function Availability() {
     refresh();
   }
 
-  if (error)
+  if (error && !value)
     return (
       <>
         <Notice text={error} />
-        <p>Sign out above and sign in with your driver password.</p><VerifyEmail done={refresh}/>
+        <p>If this keeps happening, sign out above and sign in again.</p><VerifyEmail done={refresh}/>
         <button onClick={refresh}>Retry</button>
       </>
     );
@@ -119,6 +122,7 @@ function Availability() {
         <br />
         Vehicle · {value.vehicleType} · {value.bagCapacity} bag units
       </p>
+      <Notice text={error ? "Could not refresh. Showing the last loaded details and retrying." : ""} />
       <Notice text={task.error} />
       {!value.emailVerified && (
         <>
@@ -134,7 +138,7 @@ function Availability() {
             tracking.
           </p>
           <button
-            disabled={task.busy}
+            disabled={task.busy || !!error}
             onClick={() =>
               task.run(async () => {
                 await read(api.DELETE("/driver/availability"));
@@ -148,8 +152,7 @@ function Availability() {
       ) : value.status === "approved" && value.emailVerified ? (
         <>
           <p>
-            Send one location to your local server for {value.maxAgeSeconds} seconds of
-            availability. This browser cannot detect simulated locations.
+            Share your location once to stay online for {value.maxAgeSeconds} seconds.
           </p>
           <label className="line">
             <input
@@ -159,11 +162,11 @@ function Availability() {
               disabled={task.busy}
               onChange={(e) => confirm(e.target.checked)}
             />
-            I’m using my real location for this test.
+            I’m at my real location now.
           </label>
           <button
             id="driver-check-in"
-            disabled={!confirmed || task.busy}
+            disabled={!confirmed || task.busy || !!error}
             onClick={() => task.run(checkIn)}
           >
             {task.busy ? "Checking location…" : "Go online once"}
@@ -316,9 +319,9 @@ export default function DriverPreview() {
           <span className="nj-driver-pill">Driver Desk</span>
           <h1>Deliver with NijoMart</h1>
       {(user === null || (user && !user.roles.includes("driver"))) && <Activate done={refresh} />}
-      {!user&&<details><summary>New driver · verify phone</summary><Login purpose="driver_register"/></details>}
+      {!user&&<details><summary>New driver · verify phone</summary><p>If this says “Forbidden”, phone sign-up is closed. Ask NijoMart to onboard you, then use your activation code.</p><Login purpose="driver_register"/></details>}
       {!user&&<VerifyEmail done={refresh}/>}
-      {registered&&user&&<p>Check the backend terminal for your mock email link. Verify below, then sign out and sign in with your driver password.</p>}
+      {registered&&user&&<p>Check your email for the verification link. Verify below, then sign out and sign in with your driver password.</p>}
       {user&&!user.roles.includes("driver")&&!registered&&<Register done={()=>{setRegistered(true);refresh()}}/>}
       {user === undefined ? (
         <p>Checking session…</p>
@@ -345,7 +348,6 @@ export default function DriverPreview() {
             });
           }}
         >
-          <p>Use the local demo driver account.</p>
           <label>
             Mobile number
             <GuidedInput required mobile name="phone" hint={mobileHint} />
@@ -366,6 +368,7 @@ export default function DriverPreview() {
           <button disabled={task.busy}>{task.busy ? "Signing in…" : "Sign in as driver"}</button>
         </form>
       )}
+      {user === null && <ForgotPassword />}
         </section>
       </main>
       <footer className="nj-driver-foot">
@@ -377,7 +380,8 @@ export default function DriverPreview() {
 
 function Work({ online }: { online: boolean }) {
   const task = useAction();
-  const { value, error, refresh } = useLoad("work", () => read(api.GET("/driver/work")));
+  const session = useDevice();
+  const { value, error, refresh } = useLiveLoad(() => read(api.GET("/driver/work")), session.refresh);
   const [now, setNow] = useState(Date.now);
   const active = value?.active;
   const activeId = active?.id;
@@ -406,7 +410,9 @@ function Work({ online }: { online: boolean }) {
     });
   return (
     <div className="stack">
-      <Notice text={error || task.error} />
+      <Notice text={error && value ? "Could not refresh your trip. Retrying. Actions are paused." : error} />
+      <Notice text={task.error} />
+      <fieldset className="stack nj-driver-actions" disabled={!!error}>
       {value && <small>Delivery earnings · ₹{(Number(value.earnedPaise) / 100).toFixed(2)}</small>}
       {active ? (
         <>
@@ -424,6 +430,13 @@ function Work({ online }: { online: boolean }) {
               <small>
                 {stop.lat}, {stop.lng}
               </small>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open directions
+              </a>
               {stop.kind === "pickup" ? (
                 <button
                   disabled={!stop.ready || task.busy}
@@ -528,6 +541,7 @@ function Work({ online }: { online: boolean }) {
           })}
         </>
       ) : null}
+      </fieldset>
       {error && <button onClick={refresh}>Refresh trips</button>}
     </div>
   );

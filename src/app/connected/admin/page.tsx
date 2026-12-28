@@ -13,6 +13,7 @@ import { api, read, ApiError } from "@/lib/nijomart/client";
 import { Login, useDevice, useLoad, useAction, form, field, Notice } from "../shared";
 import { DriverPayoutsPanel, OffboardingPanel, PayoutDestinationsPanel } from "./driver-money";
 import "./admin.css";
+import { useLiveLoad } from "../driver/live";
 
 type AdminTab = "overview" | "onboarding" | "recovery" | "phones" | "orders" | "dispatch" | "attempts" | "issues" | "fines" | "refunds" | "shops" | "drivers" | "finance" | "payouts" | "leaving" | "reports" | "support" | "settings" | "audit" | "security";
 
@@ -213,12 +214,13 @@ function ShopReview({ done }: { done: () => void }) {
             <div className="line">
               <button
                 disabled={task.busy}
-                onClick={() =>
-                  task.run(async () => {
+                onClick={() => {
+                  if (!confirm("Approve " + s.name + "?")) return;
+                  void task.run(async () => {
                     await read(api.POST("/admin/shops/{id}/approve", { params }));
                     update();
-                  })
-                }
+                  });
+                }}
               >
                 Approve shop
               </button>
@@ -407,6 +409,13 @@ export default function Admin() {
                 <div className="line spread">
                   <p>Signed in · <strong>{roles.join(", ")}</strong></p>
                 </div>
+                {tab !== "security" && (
+                  <details className="panel">
+                    <summary>Action says “Forbidden”? Verify again</summary>
+                    <p>Some actions need an authenticator code from the last few minutes. Verify here, then retry. You stay on this screen.</p>
+                    <Credentials reauth done={me.refresh} />
+                  </details>
+                )}
                 {tab === "overview" && <Dashboard canReview={canOps} />}
                 {tab === "onboarding" && canOps && <OnboardingPanel />}
                 {tab === "recovery" && canOps && (
@@ -508,7 +517,10 @@ function AssignDriver({ id, done }: { id: string; done: () => void }) {
 
 function Dispatch() {
   const [selected, select] = useState("");
-  const { value, error, refresh } = useLoad("dispatch", () => read(api.GET("/admin/dispatch")));
+  const { value, error, refresh } = useLiveLoad(
+    () => read(api.GET("/admin/dispatch")),
+    () => window.location.reload(),
+  );
   const local = useLocalPage(value);
   const task = useAction();
   useEffect(() => {
@@ -525,7 +537,8 @@ function Dispatch() {
           Refresh trips
         </button>
       </div>
-      <Notice text={error || task.error} />
+      <Notice text={error && value ? "Could not refresh. Showing the last loaded trips. Actions are paused." : error} />
+      <Notice text={task.error} />
       {value?.length === 0 && <p>No open trips</p>}
       <Pager label="Live dispatch" {...local} count={local.rows?.length} disabled={task.busy} />
       {local.rows?.map((t) => (
@@ -540,12 +553,16 @@ function Dispatch() {
               <button className="quiet" onClick={() => select(selected === t.id ? "" : t.id)}>
                 {selected === t.id ? "Hide drivers" : "Choose a driver"}
               </button>
-              {selected === t.id && <AssignDriver id={t.id} done={refresh} />}
+              {selected === t.id && (
+                <fieldset className="stack adm-actions" disabled={!!error}>
+                  <AssignDriver id={t.id} done={refresh} />
+                </fieldset>
+              )}
             </>
           )}
           {t.escalatedAt && (
             <button
-              disabled={task.busy}
+              disabled={task.busy || !!error}
               onClick={() =>
                 task.run(async () => {
                   await read(
