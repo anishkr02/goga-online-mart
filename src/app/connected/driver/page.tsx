@@ -6,6 +6,7 @@ import {Register,VerifyEmail,Verification} from "./verification";
 import {Dashboard} from "./dashboard";
 import {PayoutDetails,Leaving} from "./money";
 import { useLiveLoad } from "./live";
+import { ForgotPassword } from "./recover";
 
 import { useEffect, useState } from "react";
 import { GuidedInput, mobileHint } from "@/components/forms/GuidedInput";
@@ -367,6 +368,7 @@ export default function DriverPreview() {
           <button disabled={task.busy}>{task.busy ? "Signing in…" : "Sign in as driver"}</button>
         </form>
       )}
+      {user === null && <ForgotPassword />}
         </section>
       </main>
       <footer className="nj-driver-foot">
