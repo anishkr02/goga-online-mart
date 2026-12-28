@@ -55,3 +55,6 @@ backend/.env.*
 
 /backend/openapi/node_modules/
 /tooling/lint/node_modules/
+/deploy/pilot/*.env
+/deploy/pilot/*.key
+/deploy/pilot/*.url

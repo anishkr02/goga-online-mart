@@ -1,0 +1,6 @@
+services:
+  backend:
+    ports: !override
+      - target: 4000
+        host_ip: 127.0.0.1
+        protocol: tcp

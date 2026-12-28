@@ -1,0 +1,106 @@
+name: nijomart-pilot
+x-logs: &logs
+  driver: local
+  options: {max-size: "10m", max-file: "3"}
+x-api: &api
+  image: nijomart-pilot-api:${PILOT_RELEASE:?set immutable release id}
+  logging: *logs
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+services:
+  db:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_PASSWORD: ${PILOT_POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: nijomart_pilot
+      PILOT_DB_PASSWORD: ${PILOT_DB_PASSWORD:?required}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./deploy/pilot/init.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "nijomart_pilot"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    logging: *logs
+    restart: unless-stopped
+  migrate:
+    <<: *api
+    command: ["node","dist/db/migrate-cli.js"]
+    environment:
+      DATABASE_URL: &dburl postgresql://nijomart:${PILOT_DB_PASSWORD:?required}@db:5432/nijomart_pilot
+    depends_on:
+      db: {condition: service_healthy}
+  backend:
+    <<: *api
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: "4000"
+      DATABASE_URL: *dburl
+      OTP_PEPPER: ${OTP_PEPPER:?required}
+      AUTH_TOKEN_PEPPER: ${AUTH_TOKEN_PEPPER:?required}
+      ADMIN_TOTP_KEY: ${ADMIN_TOTP_KEY:?required}
+      NIJOMART_BRIDGE_IP_SECRET: &bridge ${NIJOMART_BRIDGE_IP_SECRET:?required}
+      CUSTOMER_PIN_ONLY: &pin ${CUSTOMER_PIN_ONLY:?required}
+      TRUST_PROXY: "false"
+      LOCAL_STAGING_AUTH: "false"
+      ALLOW_MOCK_MESSAGING: "false"
+      SMS_PROVIDER: "off"
+      EMAIL_PROVIDER: brevo
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:?required}
+      BREVO_API_KEY: ${BREVO_API_KEY:?required}
+      PAYMENT_PROVIDER: "off"
+      PUSH_PROVIDER: "off"
+      ENABLE_MANUAL_DRIVER_PAYOUTS: "false"
+      APP_BASE_URL: &origin ${NIJOMART_WEB_ORIGIN:?required}
+      CORS_ORIGIN: *origin
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logs
+    restart: unless-stopped
+  web:
+    image: nijomart-pilot-web:${PILOT_RELEASE:?required}
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        NEXT_PUBLIC_CUSTOMER_PIN_ONLY: *pin
+        NEXT_PUBLIC_NIJOMART_WHATSAPP: ${NEXT_PUBLIC_NIJOMART_WHATSAPP:-}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+    network_mode: service:backend
+    environment:
+      NIJOMART_WEB_BRIDGE_ENABLED: "true"
+      NIJOMART_WEB_ORIGIN: *origin
+      NIJOMART_API_ORIGIN: http://127.0.0.1:4000
+      NIJOMART_TRUSTED_IP_HEADER: x-real-ip
+      NIJOMART_BRIDGE_IP_SECRET: *bridge
+    depends_on:
+      backend: {condition: service_healthy}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: *logs
+    restart: unless-stopped
+  edge:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      PILOT_ORIGIN: *origin
+    volumes:
+      - ./deploy/pilot/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PILOT_TLS_DIR:?required}:/certs:ro
+    ports:
+      - "${PILOT_BIND:?private IPv4 required}:${PILOT_PORT:-443}:443"
+    depends_on:
+      web: {condition: service_healthy}
+    logging: *logs
+    restart: unless-stopped
+volumes:
+  data:
