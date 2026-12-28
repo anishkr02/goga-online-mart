@@ -95,6 +95,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const nowFn = options.nowFn ?? (() => Date.now());
   const app = Fastify({
     trustProxy: options.trustProxy ?? false,
+    disableRequestLogging: true,
     logger: {
       level: options.logLevel ?? 'info',
       redact: {
@@ -122,6 +123,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         censor: '[REDACTED]',
       },
     },
+  });
+
+  // Only route templates belong in access logs. URLs can contain recovery tokens.
+  app.addHook('onResponse', async (request, reply) => {
+    const durationMs = Math.round(reply.elapsedTime);
+    const fields = { method: request.method, route: request.routeOptions.url ?? 'unmatched',
+      status: reply.statusCode, durationMs };
+    if (reply.statusCode >= 500 || durationMs >= 1000) request.log.warn(fields, 'API response');
+    else request.log.info(fields, 'API response');
   });
 
   // Private/API responses must not be retained by browsers or shared proxies.
@@ -163,7 +173,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       return reply.code(err.statusCode).send({ error: err.publicMessage });
     }
 
-    request.log.error({ err }, 'Unhandled server error');
+    request.log.error({ category: err instanceof Error ? err.name : 'Unknown' }, 'Unhandled server error');
     return reply.code(500).send({ error: 'Internal server error' });
   });
 

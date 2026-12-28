@@ -42,8 +42,10 @@ describe('messaging provider adapters (no external calls)', () => {
     expect(options).toMatchObject({ method: 'POST', redirect: 'error', headers: { 'api-key': 'test-key' } });
     expect(JSON.parse(options!.body as string)).toMatchObject({
       sender: { email: 'sender@example.invalid', name: 'NijoMart' }, to: [{ email }],
+      subject: purpose === 'verify_email' ? 'Verify your NijoMart email' : 'Reset your NijoMart password',
       textContent: expect.stringContaining(link),
     });
+    expect(JSON.parse(options!.body as string).textContent).toContain('Do not forward');
   });
   it('sanitizes Brevo errors and malformed success', async () => {
     const fake = vi.fn<typeof fetch>()

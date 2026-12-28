@@ -230,6 +230,24 @@ describe('place order (real Postgres)', () => {
     expect(await stockOf(p1)).toEqual({ a: 7, r: 3 });
   });
 
+  it('reserves three units across six competing checkouts and replays winners exactly once', async () => {
+    const p = await product((await shop()).id, { stock: 3 });
+    const items = [{ productId: p, qty: 1 }];
+    const buyers = await Promise.all(Array.from({ length: 6 }, async () => {
+      const { token } = await user();
+      const { quoteId } = await quote(token, items);
+      return () => order(token, quoteId, items);
+    }));
+    const results = await Promise.all(buyers.map(buy => buy()));
+    expect(results.map(r => r.statusCode).sort()).toEqual([201,201,201,409,409,409]);
+    for (const [i, result] of results.entries()) {
+      if (result.statusCode === 201) expect((await buyers[i]!()).json()).toEqual(result.json());
+    }
+    expect(await count('orders')).toBe(3);
+    expect(await count('shop_orders')).toBe(3);
+    expect(await stockOf(p)).toEqual({ a: 0, r: 3 });
+  });
+
   it('creates only one order on a double tap', async () => {
     const customer = await user();
     const p = await product((await shop()).id);

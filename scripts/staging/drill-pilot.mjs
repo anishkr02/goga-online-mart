@@ -3,6 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   mkdtempSync,
+  cpSync,
   mkdirSync,
   writeFileSync,
   readFileSync,
@@ -255,7 +256,43 @@ try {
     "--config",
     "/etc/caddy/Caddyfile",
   );
-  compose("build", "--quiet", "backend", "web");
+  // Use release SQL bytes in both images even on older CRLF checkouts.
+  const baseline = "b968a61067951b101fb23e476c98637e387dd7b8";
+  execFileSync(
+    "git",
+    ["diff", "--exit-code", baseline, "--", "supabase/migrations"],
+    opts,
+  );
+  const context = join(scratch, "candidate");
+  mkdirSync(context);
+  const sqlArchive = join(scratch, "schema.tar");
+  execFileSync(
+    "git",
+    ["archive", "--output", sqlArchive, baseline, "supabase/migrations"],
+    opts,
+  );
+  execFileSync("tar", ["-xf", sqlArchive, "-C", context], opts);
+  for (const file of [
+    "Dockerfile.backend",
+    ".dockerignore",
+    "backend/package.json",
+    "backend/package-lock.json",
+    "backend/openapi/package.json",
+    "backend/tsconfig.json",
+    "backend/src",
+  ]) {
+    cpSync(join(root, file), join(context, file), { recursive: true });
+  }
+  run(
+    "build",
+    "--quiet",
+    "-f",
+    join(context, "Dockerfile.backend"),
+    "-t",
+    "nijomart-pilot-api:" + id,
+    context,
+  );
+  compose("build", "--quiet", "web");
   compose("up", "-d", "--no-build", "--wait", "--wait-timeout", "180");
   const source = "nijomart_pilot";
   assert.equal(
@@ -408,15 +445,60 @@ try {
   assert.equal(sql("restore_drill", "SELECT id FROM drill_marker"), "17");
   assert.equal(sql(source, "SELECT id FROM drill_marker"), "18");
   assert.equal(sql("restore_drill", migrations), before);
+  const users = "SELECT id,phone_verified_at FROM users ORDER BY id";
+  assert.ok(sql(source, users));
+  assert.equal(sql("restore_drill", users), sql(source, users));
+  run(
+    ...db,
+    "vacuumdb",
+    "-U",
+    "postgres",
+    "--analyze",
+    "--skip-locked",
+    "-d",
+    "restore_drill",
+  );
   console.log(
     "PASS encrypted restore to separate database, migration checksums and pre-change data",
   );
-  // Switch between two local release tags of the tested images. No production tags are touched.
-  for (const app of ["api", "web"]) {
-    const tag = "nijomart-pilot-" + app + ":" + id;
-    run("image", "tag", tag, tag + "-candidate");
-  }
-  for (const release of [id + "-candidate", id]) {
+  // Rebuild the last reviewed API from source. Keep the web bundle constant.
+  const archive = execFileSync(
+    "git",
+    [
+      "archive",
+      baseline,
+      "Dockerfile.backend",
+      "backend/package.json",
+      "backend/package-lock.json",
+      "backend/openapi/package.json",
+      "backend/tsconfig.json",
+      "backend/src",
+      "supabase/migrations",
+    ],
+    { ...opts, maxBuffer: 32000000 },
+  );
+  const api = "nijomart-pilot-api:" + id;
+  const web = "nijomart-pilot-web:" + id;
+  execFileSync(
+    "docker",
+    [
+      "build",
+      "--quiet",
+      "-f",
+      "Dockerfile.backend",
+      "-t",
+      api + "-previous",
+      "-",
+    ],
+    { ...opts, input: archive },
+  );
+  run("image", "tag", web, web + "-previous");
+  const fingerprint = (tag) =>
+    run("run", "--rm", "--network", "none", tag, "sha256sum", "dist/app.js");
+  const current = fingerprint(api);
+  const previous = fingerprint(api + "-previous");
+  assert.notEqual(previous, current);
+  for (const release of [id + "-previous", id]) {
     env.PILOT_RELEASE = release;
     compose("stop", "edge", "web", "backend");
     compose("up", "--no-build", "-d", "--wait", "--wait-timeout", "180");
@@ -426,12 +508,17 @@ try {
       "{{.Config.Image}}",
       compose("ps", "-q", "web"),
     );
+    assert.equal(
+      run("exec", compose("ps", "-q", "backend"), "sha256sum", "dist/app.js"),
+      release === id ? current : previous,
+    );
     assert.equal(active, "nijomart-pilot-web:" + release);
     assert.equal(sql(source, migrations), before);
     assert.equal(sql(source, "SELECT id FROM drill_marker"), "18");
     for (let i = 0; ; i++) {
       try {
         assert.equal((await probe("/")).statusCode, 200);
+        assert.equal((await probe("/api/nijomart/auth/me")).statusCode, 401);
         break;
       } catch (e) {
         if (i === 12) throw e;
@@ -440,7 +527,7 @@ try {
     }
   }
   console.log(
-    "PASS candidate and rollback using identical builds with separate tags and unchanged schema",
+    "PASS rollback to prior API and return to current API with unchanged schema",
   );
 } finally {
   for (const args of [
@@ -451,8 +538,8 @@ try {
       "rm",
       "nijomart-pilot-api:" + id,
       "nijomart-pilot-web:" + id,
-      "nijomart-pilot-api:" + id + "-candidate",
-      "nijomart-pilot-web:" + id + "-candidate",
+      "nijomart-pilot-api:" + id + "-previous",
+      "nijomart-pilot-web:" + id + "-previous",
     ],
   ]) {
     try {

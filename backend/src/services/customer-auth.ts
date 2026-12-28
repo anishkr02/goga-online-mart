@@ -388,10 +388,24 @@ export class CustomerAuthService {
       ORDER BY v.created_at,v.id LIMIT $2 OFFSET $3`,[new Date(this.clock()),limit,offset])).rows;
   }
   async approve(actor:string,id:string,senderPhone:string,code:string) {
+    return this.resolvePhone(actor,id,senderPhone,code);
+  }
+  // Only called from the interactive host CLI after independent sender confirmation.
+  async verifyFirstOperator(userId:string,senderPhone:string,code:string) {
+    const challenge=await this.pool.query<{id:string}>(
+      'SELECT id FROM customer_phone_verifications WHERE user_id=$1 AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1',[userId]);
+    if(!challenge.rows[0])throw new HttpError(409,'No pending challenge.');
+    return this.resolvePhone(null,challenge.rows[0].id,senderPhone,code,userId);
+  }
+  private async resolvePhone(actor:string|null,id:string,senderPhone:string,code:string,expectedUser?:string) {
     const result=await transaction(this.pool,async c=>{
+      if(actor===null){
+        await c.query('SELECT pg_advisory_xact_lock(710011)');
+        if(!expectedUser || (await c.query('SELECT 1 FROM admin_accounts LIMIT 1')).rowCount)return false;
+      }
       // Lock user first, then the challenge, in the same order as issuance.
       const owner=(await c.query<{user_id:string}>('SELECT user_id FROM customer_phone_verifications WHERE id=$1',[id])).rows[0];
-      if (!owner) return false;
+      if (!owner || (expectedUser && owner.user_id!==expectedUser)) return false;
       const u=(await c.query<Customer>('SELECT id,phone,full_name,phone_verified_at FROM users WHERE id=$1 AND is_active AND deleted_at IS NULL FOR UPDATE',[owner.user_id])).rows[0];
       const v=(await c.query<{phone:string;code_hash:string;expires_at:Date;attempts:number;closed_at:Date|null}>('SELECT phone,code_hash,expires_at,attempts,closed_at FROM customer_phone_verifications WHERE id=$1 FOR UPDATE',[id])).rows[0];
       if (!u||!v||u.phone_verified_at||v.closed_at||v.attempts>=5||+new Date(v.expires_at)<=this.clock())return false;
@@ -404,7 +418,7 @@ export class CustomerAuthService {
       await c.query('UPDATE customer_phone_verifications SET closed_at=$2,approved_by=$3 WHERE id=$1',[id,now,actor]);
       await c.query(`INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,after_data)
         VALUES($1,'admin.customer_phone.verify','customer_phone_verification',$2,$3)`,
-        [actor,id,{userId:u.id,method:'whatsapp'}]);
+        [actor,id,{userId:u.id,method:actor===null?'bootstrap_whatsapp':'whatsapp'}]);
       return true;
     });
     if(!result)throw new HttpError(409,'Invalid, expired or already resolved verification.');

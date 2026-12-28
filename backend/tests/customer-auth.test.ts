@@ -1,3 +1,6 @@
+import { CustomerAuthService } from '../src/services/customer-auth.js';
+import { SettingsService } from '../src/services/settings.js';
+import { AdminAccess } from '../src/services/admin-access.js';
 import type { FastifyInstance } from 'fastify';
 import { afterEach,beforeEach,describe,expect,it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -100,6 +103,25 @@ describe('Customer password registration (isolated PostgreSQL)',()=>{
     expect((await post('/auth/customer/login/pin',{deviceToken:u.deviceToken,pin})).statusCode).toBe(401);
     const fresh=await post('/auth/customer/login',{phone,password,deviceId:body.deviceId,pin});
     expect(fresh.statusCode,fresh.body).toBe(200);expect(fresh.json().deviceToken).not.toBe(u.deviceToken);
+  });
+  it('matches the first operator sender and challenge once before issuing an invite',async()=>{
+    const u=await register();
+    const v=(await post('/auth/customer/phone-verification',{},u.token)).json();
+    const svc=new CustomerAuthService(db.pool,new SettingsService(db.pool,()=>now),pepper,()=>now);
+    const verify=(sender=phone)=>svc.verifyFirstOperator(u.user.id,sender,v.code);
+    await expect(verify('+919876541222')).rejects.toThrow();
+    await expect(verify()).resolves.toEqual({ok:true});
+    await expect(verify()).rejects.toThrow();
+    const invite=await new AdminAccess(db.pool,pepper,'ab'.repeat(32)).invite(null,u.user.id,'first@example.test','super');
+    expect(invite.token).toBeTruthy();
+  });
+  it('disables CLI phone approval after first admin enrollment',async()=>{
+    const u=await register();
+    const v=(await post('/auth/customer/phone-verification',{},u.token)).json();
+    await admin();
+    const svc=new CustomerAuthService(db.pool,new SettingsService(db.pool,()=>now),pepper,()=>now);
+    await expect(svc.verifyFirstOperator(u.user.id,phone,v.code)).rejects.toThrow();
+    expect((await db.pool.query('SELECT phone_verified_at FROM users WHERE id=$1',[u.user.id])).rows[0].phone_verified_at).toBeNull();
   });
   it('requires manual matched sender and code with fresh admin, audits verification, expires and consumes challenges',async()=>{
     const u=await register(),a=await admin();
