@@ -1,4 +1,5 @@
 "use client";
+import { useBrowserState } from "@/lib/browser-state";
 import {
   createContext,
   useCallback,
@@ -18,7 +19,7 @@ export function useLoad<T>(key: string, fn: () => Promise<T>) {
   const [version, bump] = useState(0);
   const [result, set] = useState<{ key: string; value?: T; error?: string }>();
   const load = useRef(fn);
-  load.current = fn;
+  useEffect(() => { load.current = fn; }, [fn]);
   const refresh = useCallback(() => bump((v) => v + 1), []);
   const tries = useRef(0);
   useEffect(() => {
@@ -152,16 +153,13 @@ const isItem = (i: unknown): i is CartItem => {
 
 export function MarketProvider({ children }: { children: ReactNode }) {
   const me = useLoad("me", whoAmI);
-  const [ready, setReady] = useState(false);
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [place, keepPlace] = useState<Place | null>(null);
-
-  useEffect(() => {
+  const [cart, setCart, ready] = useBrowserState<CartItem[]>(CART, [], () => {
     const saved = store.get<unknown[]>("local", CART);
-    if (Array.isArray(saved)) setCart(saved.filter(isItem).slice(0, MAX_LINES));
-    keepPlace(store.get<Place>("session", PLACE));
-    setReady(true);
-  }, []);
+    return Array.isArray(saved) ? saved.filter(isItem).slice(0, MAX_LINES) : [];
+  });
+  const [place, keepPlace] = useBrowserState<Place | null>(PLACE, null, () =>
+    store.get<Place>("session", PLACE),
+  );
   useEffect(() => {
     if (ready) store.set("local", CART, cart);
   }, [ready, cart]);
@@ -169,7 +167,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   const setPlace = useCallback((p: Place | null) => {
     keepPlace(p);
     store.set("session", PLACE, p);
-  }, []);
+  }, [keepPlace]);
 
   /* After sign-in, start with the customer's default address. */
   const userId = me.value?.userId;
@@ -197,8 +195,8 @@ export function MarketProvider({ children }: { children: ReactNode }) {
         ? items.map((i, n) => (n === at ? { ...i, qty: next } : i))
         : items.filter((_, n) => n !== at);
     });
-  }, []);
-  const clearCart = useCallback(() => setCart([]), []);
+  }, [setCart]);
+  const clearCart = useCallback(() => setCart([]), [setCart]);
   const refreshUser = me.refresh;
   const signOut = useCallback(async () => {
     try {
@@ -209,7 +207,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     setPlace(null);
     setCart([]);
     refreshUser();
-  }, [refreshUser, setPlace]);
+  }, [refreshUser, setPlace, setCart]);
 
   const value = useMemo<Market>(
     () => ({

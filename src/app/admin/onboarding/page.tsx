@@ -103,31 +103,33 @@ export default function AdminOnboardingPage() {
     },
   });
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [shopsRes, driversRes] = await Promise.all([
-        fetch("/api/admin/onboarding/shops"),
-        fetch("/api/admin/onboarding/drivers"),
-      ]);
-      if (shopsRes.ok) {
-        const sData = await shopsRes.json();
-        setMode(sData.mode);
-        setShops(sData.shops || []);
-      }
-      if (driversRes.ok) {
-        const dData = await driversRes.json();
-        setDrivers(dData.drivers || []);
-      }
-    } catch {
-      setBannerMsg({ type: "error", text: "Failed to load onboarding records." });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadData() {
+      try {
+        const [shopsRes, driversRes] = await Promise.all([
+          fetch("/api/admin/onboarding/shops", { signal }),
+          fetch("/api/admin/onboarding/drivers", { signal }),
+        ]);
+        if (shopsRes.ok) {
+          const sData = await shopsRes.json();
+          setMode(sData.mode);
+          setShops(sData.shops || []);
+        }
+        if (driversRes.ok) {
+          const dData = await driversRes.json();
+          setDrivers(dData.drivers || []);
+        }
+      } catch {
+        if (signal.aborted) return;
+        setBannerMsg({ type: "error", text: "Failed to load onboarding records." });
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void loadData();
+    return () => controller.abort();
   }, []);
 
   const onCreateShop = async (values: ShopOnboardingInput) => {

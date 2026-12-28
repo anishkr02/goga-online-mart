@@ -43,25 +43,27 @@ export default function SellerOrdersPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const loadOrders = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/seller/orders");
-      const data = await res.json();
-      if (res.ok) {
-        setOrders(data.orders || []);
-        setShopCode(data.shop?.shop_code || "");
-        setMode(data.mode || "mock");
-      }
-    } catch {
-      setBanner({ type: "error", text: "Failed to load shop orders." });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadOrders();
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadOrders() {
+      try {
+        const res = await fetch("/api/seller/orders", { signal });
+        const data = await res.json();
+        if (res.ok) {
+          setOrders(data.orders || []);
+          setShopCode(data.shop?.shop_code || "");
+          setMode(data.mode || "mock");
+        }
+      } catch {
+        if (signal.aborted) return;
+        setBanner({ type: "error", text: "Failed to load shop orders." });
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void loadOrders();
+    return () => controller.abort();
   }, []);
 
   const handleAction = async (

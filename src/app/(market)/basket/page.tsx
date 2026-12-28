@@ -1,4 +1,5 @@
 "use client";
+import { useBrowserState } from "@/lib/browser-state";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,16 +28,15 @@ export default function BasketPage() {
   const place$ = place ? { deliveryLat: place.lat, deliveryLng: place.lng } : null;
   const [pickedDay, pickDay] = useState("");
   const [pickedSlot, pickSlot] = useState("");
-  const [attempt, setAttempt] = useState<Attempt | null>(null);
   const order = useAction();
   const seen = useMemo(() => (ready ? looks() : {}), [ready]);
   const attemptKey = user ? "nm.market.order." + user.userId : "";
 
   /* If the connection dropped while ordering, finish that same order. The key
      stops the backend from ever creating it twice. */
-  useEffect(() => {
-    if (attemptKey) setAttempt(store.get<Attempt>("session", attemptKey));
-  }, [attemptKey]);
+  const [attempt, setAttempt] = useBrowserState<Attempt | null>(attemptKey, null, () =>
+    store.get<Attempt>("session", attemptKey),
+  );
   function keepAttempt(a: Attempt | null) {
     store.set("session", attemptKey, a);
     setAttempt(a);
@@ -47,9 +47,7 @@ export default function BasketPage() {
     read(api.POST("/catalogue/cart/preview", { body: { items: cart } })),
   );
   const [lastPreview, keepPreview] = useState(preview.value);
-  useEffect(() => {
-    if (preview.value) keepPreview(preview.value);
-  }, [preview.value]);
+  if (preview.value && lastPreview !== preview.value) keepPreview(preview.value);
   const shown = preview.value ?? lastPreview;
   const lines = cart.map((item) => ({ item, line: shown?.lines.find((l) => l.productId === item.productId) }));
   const shops = useMemo(() => {

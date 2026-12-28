@@ -1,4 +1,5 @@
 "use client";
+import { useClock } from "@/lib/browser-state";
 import { useState } from "react";
 import { api, read, rupees } from "@/lib/nijomart/client";
 import { field, form, Notice, useAction, useLoad } from "../shared";
@@ -6,6 +7,7 @@ import { Profile, Support } from "../account-tools";
 const money = (n: string) => rupees(Number(n));
 const date = (s: string) => new Date(s).toLocaleDateString("en-IN");
 export function Dashboard() {
+  const now = useClock();
   const [tab, select] = useState("Overview"),
     [offset, move] = useState(0);
   const { value: v, error, refresh } = useLoad(tab, () => read(api.GET("/driver/dashboard")));
@@ -47,7 +49,7 @@ export function Dashboard() {
             ))}
           </div>
           <small>{d.cancellations} late cancellations in 7 days</small>
-          {d.lowerPriorityUntil && Date.parse(d.lowerPriorityUntil) > Date.now() && (
+          {d.lowerPriorityUntil && Date.parse(d.lowerPriorityUntil) > now && (
             <Notice
               text={"Reduced priority until " + new Date(d.lowerPriorityUntil).toLocaleString()}
             />

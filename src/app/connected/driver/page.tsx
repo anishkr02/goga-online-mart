@@ -1,4 +1,5 @@
 "use client";
+import { useBrowserState } from "@/lib/browser-state";
 import Link from "next/link";
 import "./driver.css";
 import {Register,VerifyEmail,Verification} from "./verification";
@@ -184,18 +185,20 @@ function Availability() {
 
 function Activate({ done }: { done: () => void }) {
   const task = useAction();
-  const [code, setCode] = useState("");
-  const [open, setOpen] = useState(false);
+  const [code, setCode, hydrated] = useBrowserState("driver-code", "", () =>
+    new URLSearchParams(location.search).get("code") || "",
+  );
+  const [open, setOpen] = useBrowserState("driver-open", false, () =>
+    Boolean(new URLSearchParams(location.search).get("code")),
+  );
   useEffect(() => {
+    if (!hydrated) return;
     const url = new URL(window.location.href);
-    const given = url.searchParams.get("code");
-    if (!given) return;
-    setCode(given);
-    setOpen(true);
+    if (!url.searchParams.has("code")) return;
     // Keep the one-time code out of the address bar and history.
     url.searchParams.delete("code");
-    window.history.replaceState(null, "", url.pathname + url.search);
-  }, []);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [hydrated]);
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>I have an activation code</summary>
@@ -212,7 +215,7 @@ function Activate({ done }: { done: () => void }) {
               }),
             );
             if (result.role === "seller") {
-              window.location.assign("/connected/seller");
+              window.location.assign(new URL("/connected/seller", window.location.origin));
               return;
             }
             done();

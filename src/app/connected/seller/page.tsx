@@ -1,4 +1,5 @@
 "use client";
+import { useBrowserState, useClock } from "@/lib/browser-state";
 
 import {
   AlertTriangle,
@@ -229,27 +230,18 @@ function sellerDeviceId() {
 
 function SellerSignIn() {
   const { refresh } = useDevice();
-  const [mode, setMode] = useState<SellerAuthMode>("password");
-  const [loginId, setLoginId] = useState("");
-  const [code, setCode] = useState("");
+  const activation = () => new URLSearchParams(location.search).get("code")?.trim() || "";
+  const [mode, setMode] = useBrowserState<SellerAuthMode>("seller-mode", "password", () =>
+    activation() ? "activate" : "password",
+  );
+  const [loginId, setLoginId] = useBrowserState("nm.seller.loginId", "", () =>
+    localStorage.getItem("nm.seller.loginId") || "",
+  );
+  const [code, setCode] = useBrowserState("seller-code", "", activation);
   const [showPassword, setShowPassword] = useState(false);
   const [info, setInfo] = useState("");
   const task = useAction();
 
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const fromUrl = params.get("code")?.trim();
-      if (fromUrl) {
-        setCode(fromUrl);
-        setMode("activate");
-      }
-      const savedId = localStorage.getItem("nm.seller.loginId");
-      if (savedId) setLoginId(savedId);
-    } catch {
-      // ignore storage/URL errors
-    }
-  }, []);
 
   function rememberLoginId(value: string) {
     setLoginId(value);
@@ -1449,6 +1441,7 @@ function FinancePanel() {
 }
 
 function FinesPanel({ fines, loading, error, refresh }: { fines: Fine[]; loading: boolean; error?: string; refresh: () => void }) {
+  const now = useClock();
   const [notice, setNotice] = useState("");
   const task = useAction();
   return (
@@ -1457,7 +1450,7 @@ function FinesPanel({ fines, loading, error, refresh }: { fines: Fine[]; loading
       {(error || task.error) && <div className="seller-notice" role="alert">{task.error || error}</div>}
       {notice && <div className="seller-success" role="status">{notice}</div>}
       {loading ? <div className="seller-card seller-empty"><RefreshCw size={22}/><strong>Loading notices</strong><p>Fetching your shop notices.</p></div> : fines.length === 0 ? <div className="seller-card seller-empty"><BadgeCheck size={27}/><strong>No fines or notices</strong><p>There are no active cases requiring your attention.</p></div> : fines.map((fine) => {
-        const canExplain = fine.status === "pending" && !fine.seller_explanation && Date.parse(fine.explain_until) > Date.now();
+        const canExplain = fine.status === "pending" && !fine.seller_explanation && Date.parse(fine.explain_until) > now;
         return (
           <article className="seller-card" key={fine.shop_order_id}>
             <div className="seller-card-head"><div><h3 className="seller-card-title">{rupees(Number(fine.amount_paise))}</h3><p className="seller-card-desc">Shop order {fine.shop_order_id.slice(0,8)}{fine.status === "pending" ? ` · explain by ${formatDate(fine.explain_until)}` : ""}</p></div><span className={"seller-pill "+(fine.status === "pending" ? "waiting" : "progress")}>{fine.status.replaceAll("_", " ")}</span></div>

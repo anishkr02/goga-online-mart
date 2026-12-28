@@ -1,9 +1,7 @@
-import { FlatCompat } from "@eslint/eslintrc";
-import { fileURLToPath } from "node:url";
+import { defineConfig } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
 
-const compat = new FlatCompat({ baseDirectory: fileURLToPath(new URL(".", import.meta.url)) });
-
-export default [
-  ...compat.extends("next/core-web-vitals"),
+export default defineConfig([
+  ...nextVitals,
   { rules: { "react/no-unescaped-entities": "off" } },
-];
+]);
