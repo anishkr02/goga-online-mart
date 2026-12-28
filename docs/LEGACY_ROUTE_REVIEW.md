@@ -13,3 +13,5 @@ No redirects, deletions or data migrations are included here. These are proposed
 Several legacy API handlers call `blockLegacyApi` outside development. A rendered page alone does not establish that its actions work. The private smoke test verifies the legacy seller dashboard API remains closed. Keep legacy payment webhooks separate from page redirects. Inventory any active integrations before changing those URLs.
 
 Before retirement, agree on the destination for each page, review remaining users and data, test roles and deep links, and retain a rollback plan. Preserve the Supabase migrations directory used by the current PostgreSQL backend. Keep storage configuration until image usage has been checked.
+
+Run scripts/staging/check-legacy-api-guard.mjs with the backend TypeScript loader before each release. The local review covered 25 handlers in 13 files. Guard checks do not establish feature parity. Anish and Avinay should verify bookmarks, role permissions and historical records for each destination before approving any redirects or removal.

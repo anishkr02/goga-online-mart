@@ -1,0 +1,10 @@
+[Unit]
+Description=NijoMart pilot %i
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/nijomart/current/deploy/pilot/host.sh %i
+TimeoutStartSec=45min

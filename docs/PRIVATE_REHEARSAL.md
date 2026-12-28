@@ -1,5 +1,7 @@
 # NijoMart private rehearsal
 
+For private hosting, follow the [hosted pilot runbook](HOSTED_PILOT.md).
+
 This stack is for synthetic data on one computer. It uses its own Docker project, database, test credentials and TLS certificate. Only Caddy publishes a port, on 127.0.0.1. The web app shares the API's network namespace so the signed bridge can use loopback. PostgreSQL is internal. The setup does not need a domain, provider account or payment credentials.
 
 ## Start from the repository root
