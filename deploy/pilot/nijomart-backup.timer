@@ -1,0 +1,10 @@
+[Unit]
+Description=NijoMart pilot backup
+
+[Timer]
+Unit=nijomart@backup.service
+OnCalendar=*-*-* 02:02:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

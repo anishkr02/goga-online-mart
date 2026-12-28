@@ -1,5 +1,7 @@
 # NijoMart private pilot readiness
 
+For private hosting, follow the [hosted pilot runbook](HOSTED_PILOT.md).
+
 Local rehearsal only. No hosted deployment or live money movements. Keep legacy Supabase pages in place pending team review.
 
 ## Repeat the checks
