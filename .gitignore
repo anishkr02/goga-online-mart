@@ -52,3 +52,6 @@ backend/.env.*
 
 /scripts/browser/node_modules/
 /.private-ops/
+
+/backend/openapi/node_modules/
+/tooling/lint/node_modules/

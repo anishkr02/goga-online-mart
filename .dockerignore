@@ -9,3 +9,7 @@
 !supabase/migrations/
 !supabase/migrations/**
 !Dockerfile.backend
+
+!backend/openapi/
+backend/openapi/**
+!backend/openapi/package.json
